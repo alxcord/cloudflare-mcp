@@ -119,6 +119,7 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
    `/system clock set time-zone-name=America/Sao_Paulo`
 3. Troque `SEU_ENDERECO` e `SEU_TOKEN` em `mikrotik/dns-log.rsc` e cole no terminal.
 4. Teste com `/system script run dns-log`. Deve terminar com `status: finished` e `code: 200`.
+   O agendador guarda a própria posição, então as linhas desse teste são contadas duas vezes.
 5. Limpe o log normal, porque o RouterOS registra nele o texto do script, com a chave:
    `/system logging action clear action=memory`
 
