@@ -92,6 +92,12 @@ cloudflare-mcp/
 │   ├── package.json
 │   ├── src/            ← worker.ts, mcp.ts, tools.ts, play-api.ts, google-auth.ts, validate.ts
 │   └── test/           ← testes unitários (node --test)
+├── dns/                ← MCP do log de DNS do MikroTik (Backblaze B2) — ver dns/README.md
+│   ├── README.md
+│   ├── wrangler.toml
+│   ├── src/            ← worker.js, mcp.js, acesso.js, historico.js, registros.js, b2.js
+│   ├── mikrotik/       ← script do RouterOS
+│   └── test/           ← testes unitários (node --test)
 └── comm/               ← Hub de comunicação (Telegram + monitor de rede local) — ver comm/README.md
     ├── README.md
     ├── wrangler.toml
@@ -118,6 +124,7 @@ Cada Worker está conectado a este repositório via **Cloudflare Workers Builds*
 | [`obsidian/`](./obsidian) | `mcp-obsidian` | MCP | Em desenvolvimento | Busca por texto e por tag nas notas dos vaults Obsidian, indexadas em Cloudflare D1 (FTS5) por um workflow do GitHub Actions |
 | [`browser/`](./browser) | `mcp-browser` | Proxy MCP | Em desenvolvimento | Proxy seguro na frente de um Playwright MCP protegido pelo Cloudflare Access, com OAuth e allowlists de caminho, método e headers |
 | [`play/`](./play) | `mcp-play` | MCP | Em desenvolvimento | Google Play Console: avaliações, faixas, Grupos do Google de teste, produtos e Segurança dos dados, via conta de serviço |
+| [`dns/`](./dns) | `mcp-dns` | MCP | Em desenvolvimento | Recebe o log de DNS de um MikroTik, guarda no Backblaze B2 e responde sobre o histórico por aparelho, domínio e período |
 | [`comm/`](./comm) | `comm` | Webhook | Em desenvolvimento | Hub de comunicação via Telegram, com monitor de rede local (dead man's switch) — não é um MCP |
 
 **Escala de maturidade:**
