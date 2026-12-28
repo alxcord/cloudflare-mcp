@@ -1,0 +1,29 @@
+name: dns - testes
+
+# Roda a verificacao de sintaxe e os testes do mcp-dns quando algo muda na pasta dns/.
+on:
+  push:
+    branches: [main]
+    paths: ['dns/**', '.github/workflows/dns-testes.yml']
+  pull_request:
+    paths: ['dns/**', '.github/workflows/dns-testes.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dns
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: dns
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check
+      - run: npm test

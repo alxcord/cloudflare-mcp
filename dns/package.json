@@ -1,0 +1,10 @@
+{
+  "name": "mcp-dns",
+  "private": true,
+  "type": "module",
+  "description": "Log de DNS do MikroTik no Backblaze B2, com consulta por MCP",
+  "scripts": {
+    "check": "for f in src/*.js; do node --check $f || exit 1; done",
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,35 @@
+# mcp-dns: recebe o log de DNS do MikroTik, grava no Backblaze B2 e serve a consulta por MCP.
+name = "mcp-dns"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# O endereço workers.dev fica ligado porque é nele que o MikroTik grava: no domínio
+# próprio, o Bot Fight Mode pode barrar uma chamada que não vem de navegador.
+# O domínio próprio não fica no repositório. Ele entra no comando de deploy:
+#   npx wrangler deploy --domain mcp-dns.<seu-dominio>
+workers_dev = true
+preview_urls = false
+
+# A cada 10 minutos junta os lotes das horas que já fecharam
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+# Diferença do horário local para UTC, em horas (Brasília)
+FUSO_HORAS = "-3"
+
+# Log só dos erros do Worker; o log de invocação fica desligado
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = false
+
+# Secrets (painel do Cloudflare, tipo Secret):
+#   INGEST_TOKEN          chave só de escrita, usada pelo MikroTik
+#   B2_KEY_ID             chave do B2 restrita ao bucket
+#   B2_APPLICATION_KEY
+#   GOOGLE_CLIENT_ID      login com a conta Google
+#   GOOGLE_CLIENT_SECRET
+#   ALLOWED_EMAIL         único e-mail aceito
+#   MCP_SECRET            assina os tokens emitidos por este Worker
+#   DISPOSITIVOS          opcional, uma linha por aparelho: "IP nome"
