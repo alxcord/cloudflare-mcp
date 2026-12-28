@@ -115,6 +115,10 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
 
    As linhas esperadas são como `query from 192.168.0.46: #123 exemplo.com. A`. Se todas vierem
    com o IP do roteador, os aparelhos ainda usam o DNS dele.
+
+   A última linha remove a regra de teste. Se quiser manter as consultas no log normal, não a
+   rode: o envio usa um buffer próprio (`dnslog`) e nada vai em dobro. Nesse caso o log normal,
+   de 1000 linhas, gira rápido e os avisos do sistema somem mais cedo.
 2. Acerte o fuso, porque o horário das linhas vem do relógio do MikroTik:
    `/system clock set time-zone-name=America/Sao_Paulo`
 3. Troque `SEU_ENDERECO` e `SEU_TOKEN` em `mikrotik/dns-log.rsc` e cole no terminal.
