@@ -118,13 +118,15 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
 2. Acerte o fuso, porque o horário das linhas vem do relógio do MikroTik:
    `/system clock set time-zone-name=America/Sao_Paulo`
 3. Troque `SEU_ENDERECO` e `SEU_TOKEN` em `mikrotik/dns-log.rsc` e cole no terminal.
-4. Teste com `/system script run dns-log`. Sem mensagem de erro, o lote foi aceito.
+4. Teste com `/system script run dns-log`. Deve terminar com `status: finished` e `code: 200`.
+5. Limpe o log normal, porque o RouterOS registra nele o texto do script, com a chave:
+   `/system logging action clear action=memory`
 
 O endereço é o `workers.dev` porque, no domínio próprio, o Bot Fight Mode pode barrar uma
 chamada que não vem de navegador.
 
-Se aparecer erro de certificado, a autoridade que assina o endereço não está entre as confiáveis
-do RouterOS. Veja `/certificate settings print` e habilite as autoridades embutidas. Não desligue
+O RouterOS 7.25 já traz autoridades certificadoras embutidas, usadas pelo `fetch`. Se ainda assim
+aparecer `no trusted CA certificate found`, importe a autoridade que assina o endereço. Não desligue
 o `check-certificate`, porque é ele que garante que a chave vai para o Worker certo.
 
 ### 5. Claude
@@ -158,4 +160,5 @@ No MikroTik:
 - O buffer do MikroTik fica na RAM: ao reiniciar, perde-se o que ainda não foi enviado.
 - Cabem 5000 linhas no buffer. Com a internet fora por muito tempo, as mais antigas saem.
 - Aparelho com DNS próprio ou DNS criptografado (DoH) não aparece.
+- Cada envio deixa uma linha do `fetch` no log normal do MikroTik.
 - O log mostra a consulta, não se o domínio foi bloqueado.

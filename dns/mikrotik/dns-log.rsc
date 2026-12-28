@@ -5,7 +5,8 @@
 
 # Buffer próprio na memória RAM: não ocupa o log normal e não grava na flash
 /system logging action add name=dnslog target=memory memory-lines=5000
-/system logging add topics=dns,!packet action=dnslog
+# Só as linhas de consulta entram no buffer, para caber mais tempo nele
+/system logging add topics=dns,!packet regex="query from" action=dnslog
 
 # O script fica entre chaves, então as variáveis :local valem até o fim dele
 /system script add name=dns-log policy=read,write,test dont-require-permissions=no source={
@@ -15,8 +16,8 @@
     # Não deixa duas execuções ao mesmo tempo, para não enviar em dobro
     :if ([:len [/system script job find where script="dns-log"]] > 1) do={ :error "dns-log: ja em execucao" }
 
-    # Só as linhas de consulta, que trazem o IP do aparelho
-    :local ids [/log find where buffer=dnslog message~"query from"]
+    # Linhas que estão no buffer, da mais antiga para a mais nova
+    :local ids [/log find where buffer=dnslog]
     :local total [:len $ids]
 
     # Continua depois da última enviada. Se ela já saiu do buffer, envia tudo

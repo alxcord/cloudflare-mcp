@@ -22,6 +22,15 @@ test("aceita prefixo no texto, IPv6 e só a hora; ignora o que não é consulta"
   assert.equal(r.ignoradas, 1);
 });
 
+test("linhas como o RouterOS 7.25.3 escreve", () => {
+  const r = interpretarLote(
+    "2026-12-28 14:01:58 query from 10.0.2.2: #3 a2.exemplo.com. UNKNOWN (65)\n" +
+    "2026-12-28 14:01:58 done query: #3 dns name exists, but no appropriate record\n", chegada
+  );
+  assert.equal(r.arquivos["2026-12-28/14"], "10.0.2.2\ta2.exemplo.com\t2026-12-28 14:01:58\tHTTPS\t1\n");
+  assert.equal(r.ignoradas, 1);
+});
+
 test("virada da hora vai para a hora certa e atraso maior vai para a hora da chegada", () => {
   const r = interpretarLote(
     [linha("13:59:50", "192.168.0.1", "a.com"), linha("11:00:00", "192.168.0.1", "b.com")].join("\n"), chegada

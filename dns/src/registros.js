@@ -10,9 +10,16 @@ const DIA_MS = 24 * HORA_MS;
 const MARCA_HORAS = "#horas ";
 
 // Exemplo: "2026-12-28 13:04:05 query from 192.168.0.46: #123 exemplo.com. A"
-const CONSULTA = /query from ([0-9a-f.:]+?):?\s+#\d+\s+(\S+)\s+(\S+)\s*$/i;
+const CONSULTA = /query from ([0-9a-f.:]+?):?\s+#\d+\s+(\S+)\s+(\S.*?)\s*$/i;
 const DATA_HORA = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/;
 const SO_HORA = /^(\d{2}:\d{2}:\d{2})/;
+
+/** O RouterOS mostra tipos que não conhece como "UNKNOWN (65)"; o 65 é HTTPS. */
+function nomeDoTipo(tipo) {
+  const numero = tipo.match(/^UNKNOWN \((\d+)\)$/i)?.[1];
+  if (!numero) return tipo;
+  return numero === "65" ? "HTTPS" : `TYPE${numero}`;
+}
 
 /** Horário local em milissegundos (como se fosse UTC, para usar toISOString). */
 export function agoraLocal(env, agora = Date.now()) {
@@ -74,6 +81,7 @@ export function interpretarLote(texto, chegada) {
     consultas++;
     const ip = achado[1].toLowerCase();
     const dominio = achado[2].toLowerCase().replace(/\.$/, "") || ".";
+    const tipo = nomeDoTipo(achado[3]);
     const quando = lerHorario(linha.trim(), chegada);
     const pasta = pastaDaHora(quando, chegada);
 
@@ -82,10 +90,10 @@ export function interpretarLote(texto, chegada) {
     const chave = `${ip}\t${dominio}`;
     const grupo = grupos.get(chave);
     if (!grupo) {
-      grupos.set(chave, { ip, dominio, quando, tipos: new Set([achado[3]]), total: 1 });
+      grupos.set(chave, { ip, dominio, quando, tipos: new Set([tipo]), total: 1 });
     } else {
       grupo.total++;
-      grupo.tipos.add(achado[3]);
+      grupo.tipos.add(tipo);
       grupo.quando = Math.min(grupo.quando, quando);
     }
   }
