@@ -56,5 +56,7 @@
 }
 
 # Agendador: roda a cada 5 minutos, contados de quando o MikroTik liga
+# A permissão "policy" é necessária: sem ela o RouterOS não guarda a variável
+# global entre uma execução e outra, e o log inteiro seria reenviado sempre
 /system scheduler add name=dns-log interval=5m start-time=startup \
-    policy=read,write,test on-event="/system script run dns-log"
+    policy=read,write,test,policy on-event="/system script run dns-log"
