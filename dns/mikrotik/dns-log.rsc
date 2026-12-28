@@ -55,6 +55,6 @@
     }
 }
 
-# Agendador: roda ao ligar e a cada 5 minutos
+# Agendador: roda a cada 5 minutos, contados de quando o MikroTik liga
 /system scheduler add name=dns-log interval=5m start-time=startup \
     policy=read,write,test on-event="/system script run dns-log"
