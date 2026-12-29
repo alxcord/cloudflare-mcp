@@ -14,11 +14,11 @@ preview_urls = false
 [triggers]
 crons = ["*/10 * * * *"]
 
-# Períodos ligado/desligado dos computadores. Sem "database_id" de propósito: no deploy,
-# o Cloudflare cria o banco D1 sozinho e o liga ao Worker (provisionamento automático)
+# Períodos ligado/desligado dos aparelhos vigiados
 [[d1_databases]]
 binding = "PRESENCA"
 database_name = "presenca"
+database_id = "7bb4e609-3930-47e2-a0c6-ff80424d062e"
 
 [vars]
 # Diferença do horário local para UTC, em horas (Brasília)

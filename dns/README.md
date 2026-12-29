@@ -65,7 +65,7 @@ reduza o período ou filtre por aparelho.
 `config/vigiados.txt`, uma linha `nome,alerta,IP[,IP]`.
 
 De todos os aparelhos, o script faz ARP ping a cada minuto e, quando o estado muda, envia para
-`POST /presenca?pc=nome`, que grava um período por linha no D1 `presenca`. Nos que têm alerta `sim`,
+`POST /presenca?pc=nome`, que grava um período por linha no D1 `presenca` (`database_id` no `wrangler.toml`). Nos que têm alerta `sim`,
 o script do [heartbeat](../heartbeat) lê a mesma lista e o Worker dele avisa a queda.
 
 O roteador só lê os campos da lista, nunca executa o que recebe.
