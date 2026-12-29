@@ -94,6 +94,20 @@ test("hora cheia cabe nas 50 chamadas do plano gratuito", async () => {
   assert.ok(b2.chamadas <= 50, `${b2.chamadas} chamadas`);
 });
 
+test("salva, renomeia e remove aparelhos numa gravação só", async () => {
+  const r = await ferramenta("salvar_dispositivos", {
+    dispositivos: [{ ip: "192.168.0.9", nome: " tv\nda sala " }, { ip: "192.168.0.46", nome: "pc-leo" }, { ip: "192.168.0.50", nome: "" }],
+  });
+  assert.deepEqual(r.dispositivos, { "192.168.0.46": "pc-leo", "192.168.0.9": "tv da sala" });
+  assert.equal(b2.arquivos.get("config/dispositivos.txt"), "192.168.0.9 tv da sala\n192.168.0.46 pc-leo\n");
+  assert.deepEqual((await ferramenta("situacao_dns")).dispositivos, r.dispositivos);
+
+  // Um item errado cancela tudo
+  const erro = await ferramenta("salvar_dispositivos", { dispositivos: [{ ip: "192.168.0.9", nome: "x" }, { ip: "tv", nome: "y" }] });
+  assert.match(erro, /IP inválido/);
+  assert.match(b2.arquivos.get("config/dispositivos.txt"), /tv da sala/);
+});
+
 test("erros de uso voltam explicados", async () => {
   assert.match(await ferramenta("consultar_dns", { data: "2026-02-30", hora_inicio: 0, hora_fim: 1 }), /data inválida/);
   assert.match(await ferramenta("consultar_dns", { data: "2026-12-28", hora_inicio: 0, hora_fim: 12 }), /12 horas/);
@@ -136,7 +150,7 @@ test("login completo com o Google, renovação e recusa de outra conta", async (
     method: "POST", headers: { Authorization: `Bearer ${tokens.access_token}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
-  assert.equal((await lista.json()).result.tools.length, 3);
+  assert.equal((await lista.json()).result.tools.length, 4);
   assert.equal((await trocar({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })).status, 200);
   assert.equal((await trocar({ grant_type: "refresh_token", refresh_token: tokens.access_token })).status, 400);
 

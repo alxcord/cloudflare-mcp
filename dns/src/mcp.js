@@ -1,5 +1,6 @@
-// Protocolo MCP (JSON-RPC 2.0 sobre HTTP), sem SDK. Todas as ferramentas só leem.
+// Protocolo MCP (JSON-RPC 2.0 sobre HTTP), sem SDK. Só salvar_dispositivos grava.
 
+import { lerDispositivos, salvarDispositivos } from "./dispositivos.js";
 import { detalhar, resumir, ultimoLote } from "./historico.js";
 import { agoraLocal, formatar } from "./registros.js";
 
@@ -51,11 +52,27 @@ const FERRAMENTAS = [
   },
 ].map((f) => ({ ...f, annotations: { readOnlyHint: true } }));
 
-/** Lê o secret DISPOSITIVOS ("IP nome" por linha) e devolve Map de IP para nome. */
-export function lerDispositivos(env) {
-  const pares = (env.DISPOSITIVOS || "").split("\n").map((l) => l.trim().split(/\s+/));
-  return new Map(pares.filter((p) => p.length >= 2).map(([ip, ...nome]) => [ip, nome.join(" ")]));
-}
+FERRAMENTAS.push({
+  name: "salvar_dispositivos",
+  description:
+    "Dá, troca ou remove o nome de aparelhos da rede de casa. Envie todos numa chamada só. " +
+    "Nome vazio remove. Os nomes atuais estão em situacao_dns.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      dispositivos: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { ip: { type: "string" }, nome: { type: "string" } },
+          required: ["ip", "nome"],
+        },
+      },
+    },
+    required: ["dispositivos"],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true },
+});
 
 /** Aceita IP ou nome do aparelho e devolve o IP. */
 function acharIp(dispositivos, texto) {
@@ -71,7 +88,10 @@ function acharIp(dispositivos, texto) {
 }
 
 async function chamar(env, nome, args) {
-  const dispositivos = lerDispositivos(env);
+  if (nome === "salvar_dispositivos") {
+    return { dispositivos: Object.fromEntries(await salvarDispositivos(env, args.dispositivos)) };
+  }
+  const dispositivos = await lerDispositivos(env);
   const nomear = (ip) => dispositivos.get(ip) || ip;
   const filtros = {
     ip: acharIp(dispositivos, args.dispositivo),
