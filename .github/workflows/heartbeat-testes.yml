@@ -1,0 +1,29 @@
+name: heartbeat - testes
+
+# Roda a verificacao de sintaxe e os testes do heartbeat quando algo muda na pasta heartbeat/.
+on:
+  push:
+    branches: [main]
+    paths: ['heartbeat/**', '.github/workflows/heartbeat-testes.yml']
+  pull_request:
+    paths: ['heartbeat/**', '.github/workflows/heartbeat-testes.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: heartbeat
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: heartbeat
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check
+      - run: npm test
