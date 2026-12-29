@@ -1,8 +1,10 @@
-// Protocolo MCP (JSON-RPC 2.0 sobre HTTP), sem SDK. Só salvar_dispositivos grava.
+// Protocolo MCP (JSON-RPC 2.0 sobre HTTP), sem SDK. Só as ferramentas salvar_* gravam.
 
 import { lerDispositivos, salvarDispositivos } from "./dispositivos.js";
 import { detalhar, resumir, ultimoLote } from "./historico.js";
+import { consultarPresenca } from "./presenca.js";
 import { agoraLocal, formatar } from "./registros.js";
+import { lerVigiados, salvarVigiados } from "./vigiados.js";
 
 const LIMITE_LINHAS = 500;
 
@@ -47,8 +49,23 @@ const FERRAMENTAS = [
   },
   {
     name: "situacao_dns",
-    description: "Data e hora atuais, horário do último lote recebido do MikroTik e nomes dos aparelhos conhecidos.",
+    description: "Data e hora atuais, horário do último lote recebido do MikroTik nomes dos aparelhos e os vigiados.",
     inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "consultar_presenca",
+    description:
+      "Quando os computadores vigiados ficaram ligados: períodos e, por dia, a primeira vez que ligou, " +
+      "a última que desligou e as horas de uso. O dia vira às 05h. desligou nulo = ainda ligado.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        inicio: { type: "string", description: "Primeiro dia, AAAA-MM-DD" },
+        fim: { type: "string", description: "Último dia, AAAA-MM-DD (padrão: o mesmo do início)" },
+        computador: { type: "string", description: "Nome do computador. Omitido = todos" },
+      },
+      required: ["inicio"],
+    },
   },
 ].map((f) => ({ ...f, annotations: { readOnlyHint: true } }));
 
@@ -74,6 +91,33 @@ FERRAMENTAS.push({
   annotations: { readOnlyHint: false, destructiveHint: true },
 });
 
+FERRAMENTAS.push({
+  name: "salvar_vigiados",
+  description:
+    "Muda os aparelhos que o MikroTik vigia. De todos ficam registrados os horários ligados; com alerta " +
+    "true também há notificação quando cai. Lista de IPs vazia remove. A lista atual está em " +
+    "situacao_dns. O roteador aplica em até 30 minutos.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      aparelhos: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            nome: { type: "string", description: "Letras, números e hífen" },
+            alerta: { type: "boolean", description: "Notificar quando cair (padrão: false)" },
+            ips: { type: "array", items: { type: "string" }, description: "Um IP por placa de rede" },
+          },
+          required: ["nome", "ips"],
+        },
+      },
+    },
+    required: ["aparelhos"],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true },
+});
+
 /** Aceita IP ou nome do aparelho e devolve o IP. */
 function acharIp(dispositivos, texto) {
   if (!texto) return undefined;
@@ -91,6 +135,10 @@ async function chamar(env, nome, args) {
   if (nome === "salvar_dispositivos") {
     return { dispositivos: Object.fromEntries(await salvarDispositivos(env, args.dispositivos)) };
   }
+  if (nome === "salvar_vigiados") {
+    return { vigiados: Object.fromEntries(await salvarVigiados(env, args.aparelhos)) };
+  }
+  if (nome === "consultar_presenca") return consultarPresenca(env, args, agoraLocal(env));
   const dispositivos = await lerDispositivos(env);
   const nomear = (ip) => dispositivos.get(ip) || ip;
   const filtros = {
@@ -117,6 +165,7 @@ async function chamar(env, nome, args) {
       agora: formatar(agoraLocal(env)),
       ultimoLote: await ultimoLote(env),
       dispositivos: Object.fromEntries(dispositivos),
+      vigiados: Object.fromEntries(await lerVigiados(env)),
     };
   }
   throw new Error(`ferramenta desconhecida: ${nome}`);

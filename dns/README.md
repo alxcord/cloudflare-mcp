@@ -25,7 +25,9 @@ Todas só leem.
 | `resumir_dns` | Totais por domínio, aparelho ou dia, em até 7 dias por chamada |
 | `consultar_dns` | Consultas de um dia com horário, em até 12 horas por chamada |
 | `situacao_dns` | Hora atual, último lote recebido e aparelhos conhecidos |
-| `salvar_dispositivos` | Dá, troca ou remove nomes de aparelhos. É a única que grava |
+| `consultar_presenca` | Quando cada computador vigiado ficou ligado, por período e por dia |
+| `salvar_dispositivos` | Dá, troca ou remove nomes de aparelhos. Grava os nomes |
+| `salvar_vigiados` | Muda os aparelhos que o MikroTik vigia e o que fazer com cada um |
 
 As duas primeiras filtram por aparelho (nome ou IP) e por trecho do domínio.
 
@@ -55,6 +57,18 @@ com o total e o primeiro horário.
 
 O resumo de 7 dias sem filtro é a consulta mais pesada e pode passar dos 10 ms. Se der erro,
 reduza o período ou filtre por aparelho.
+
+## Aparelhos vigiados
+
+[`mikrotik/vigia.rsc`](./mikrotik/vigia.rsc) busca a cada 30 minutos a lista em `GET /vigiados`
+(chave `NOMES_TOKEN`), mudada pela ferramenta `salvar_vigiados` e guardada no B2 em
+`config/vigiados.txt`, uma linha `nome,alerta,IP[,IP]`.
+
+De todos os aparelhos, o script faz ARP ping a cada minuto e, quando o estado muda, envia para
+`POST /presenca?pc=nome`, que grava um período por linha no D1 `presenca`. Nos que têm alerta `sim`,
+o script do [heartbeat](../heartbeat) lê a mesma lista e o Worker dele avisa a queda.
+
+O roteador só lê os campos da lista, nunca executa o que recebe.
 
 ## Configuração
 

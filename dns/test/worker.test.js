@@ -162,7 +162,7 @@ test("login completo com o Google, renovação e recusa de outra conta", async (
     method: "POST", headers: { Authorization: `Bearer ${tokens.access_token}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
-  assert.equal((await lista.json()).result.tools.length, 4);
+  assert.equal((await lista.json()).result.tools.length, 6);
   assert.equal((await trocar({ grant_type: "refresh_token", refresh_token: tokens.refresh_token })).status, 200);
   assert.equal((await trocar({ grant_type: "refresh_token", refresh_token: tokens.access_token })).status, 400);
 
