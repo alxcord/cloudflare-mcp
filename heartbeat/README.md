@@ -24,7 +24,7 @@ MikroTik ──POST /beat (5 min, com dados)──▶ Worker ──▶ KV (últi
 | Aparelho volta a responder | Aviso com o tempo fora |
 | Casa inteira fora | Só o aviso da rede, nenhum por aparelho |
 
-O MikroTik faz o ping dos aparelhos e manda o resultado junto com a batida. A lista de
+O MikroTik faz o ping dos aparelhos, por IP ou por MAC, e manda o resultado junto com a batida. A lista de
 aparelhos fica só no script do roteador, não neste repositório.
 
 ## A batida
@@ -92,8 +92,11 @@ dos dados e o estado de cada aparelho.
 
 ### 2. MikroTik
 
-1. Em `mikrotik/heartbeat.rsc`, troque `SEU_ENDERECO`, `SEU_TOKEN` e a lista `vigiar`. Ponha só
-   aparelhos que ficam sempre ligados e com IP reservado no DHCP.
+1. Em `mikrotik/heartbeat.rsc`, troque `SEU_ENDERECO`, `SEU_TOKEN`, a faixa da rede e a lista
+   `vigiar`. Ponha só aparelhos que ficam sempre ligados. Cada um vai por IP, quando tem reserva
+   no DHCP, ou por MAC, quando não tem (por exemplo, uma unidade secundária de um mesh). Pelo MAC,
+   o script acha o IP atual na tabela ARP. Se ele não responde, varre a rede uma vez por 10
+   segundos com `/tool ip-scan` e tenta de novo, então uma troca de IP não vira aviso de queda.
 2. Cole no terminal do Winbox.
 3. Teste com `/system script run heartbeat`. O `/status` deve mostrar a batida e os dados.
 4. Limpe o log normal, porque o RouterOS registra nele o texto do script, com a chave:
