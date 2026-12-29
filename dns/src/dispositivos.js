@@ -12,6 +12,36 @@ export async function lerDispositivos(env) {
   return new Map(linhas.filter((p) => p.length >= 2).map(([ip, ...nome]) => [ip.toLowerCase(), nome.join(" ")]));
 }
 
+/** Transforma o nome em um rótulo de DNS: "TV da Sala" vira "tv-da-sala". */
+function rotulo(nome) {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // tira os acentos
+    .toLowerCase()
+    .replace(/\.lan$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 60)
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Lista para o MikroTik criar os nomes .lan: uma linha "IP rótulo" por aparelho IPv4.
+ * A linha "#fim" confirma que a resposta chegou inteira.
+ */
+export async function listaParaDns(env) {
+  const usados = new Set();
+  let texto = "";
+  for (const [ip, nome] of await lerDispositivos(env)) {
+    let nomeDns = rotulo(nome);
+    if (!nomeDns || ip.includes(":")) continue;
+    // Nomes repetidos ganham o final do IP, para não apontar para dois lugares
+    if (usados.has(nomeDns)) nomeDns += `-${ip.split(".").at(-1)}`;
+    usados.add(nomeDns);
+    texto += `${ip} ${nomeDns}\n`;
+  }
+  return `${texto}#fim\n`;
+}
+
 /**
  * Aplica várias alterações numa gravação só. Nome vazio remove o aparelho.
  * Tudo é conferido antes: se um item estiver errado, nada é gravado.

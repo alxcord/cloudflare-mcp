@@ -74,6 +74,11 @@ export async function podeGravar(request, env) {
   return Boolean(env.INGEST_TOKEN) && (await iguais(bearer(request), env.INGEST_TOKEN));
 }
 
+/** Chave do script que cria os nomes no MikroTik: só lê a lista de aparelhos. */
+export async function podeLerNomes(request, env) {
+  return Boolean(env.NOMES_TOKEN) && (await iguais(bearer(request), env.NOMES_TOKEN));
+}
+
 /** Devolve null se a pessoa pode consultar, ou a resposta 401. */
 export async function barrarConsulta(request, env, url) {
   if (SECRETS.every((s) => env[s])) {

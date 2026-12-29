@@ -6,11 +6,13 @@
  *
  * Rotas:
  *   POST /ingest  linhas do log, em texto (Authorization: Bearer INGEST_TOKEN)
+ *   GET  /nomes   nomes dos aparelhos para o MikroTik (Authorization: Bearer NOMES_TOKEN)
  *   POST /mcp     consulta pelo Claude (login com a conta Google)
  *   demais        OAuth, ver acesso.js
  */
 
-import { atenderOauth, barrarConsulta, podeGravar } from "./acesso.js";
+import { atenderOauth, barrarConsulta, podeGravar, podeLerNomes } from "./acesso.js";
+import { listaParaDns } from "./dispositivos.js";
 import { compactar, gravarLote } from "./historico.js";
 import { responder } from "./mcp.js";
 
@@ -21,6 +23,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/ingest" && request.method === "POST") return await receberLote(request, env);
+      if (url.pathname === "/nomes" && request.method === "GET") return await enviarNomes(request, env);
       if (url.pathname === "/mcp") return await atenderMcp(request, env, url);
       return (await atenderOauth(request, env, url)) || new Response("nao encontrado", { status: 404 });
     } catch (erro) {
@@ -42,6 +45,11 @@ async function receberLote(request, env) {
   const texto = await request.text();
   if (texto.length > MAX_LOTE) return new Response("lote grande demais", { status: 413 });
   return Response.json(await gravarLote(env, texto));
+}
+
+async function enviarNomes(request, env) {
+  if (!(await podeLerNomes(request, env))) return new Response("nao autorizado", { status: 401 });
+  return new Response(await listaParaDns(env));
 }
 
 async function atenderMcp(request, env, url) {
