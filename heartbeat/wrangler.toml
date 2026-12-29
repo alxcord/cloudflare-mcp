@@ -1,0 +1,35 @@
+# heartbeat: recebe a batida periódica do MikroTik e avisa pelo Pushover quando ela para.
+name = "heartbeat"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# Só o endereço workers.dev: o MikroTik chama ele, porque no domínio próprio o Bot Fight
+# Mode pode barrar uma chamada que não vem de navegador. Não há rota em domínio próprio.
+workers_dev = true
+preview_urls = false
+
+# A cada 5 minutos confere se a última batida está velha demais
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Guarda a última batida e o estado. Sem "id" de propósito: no deploy pelo painel
+# (Git), o Cloudflare cria o KV sozinho e o liga ao Worker (provisionamento automático).
+[[kv_namespaces]]
+binding = "HEARTBEAT"
+
+[vars]
+# Nome que aparece nas notificações
+SITE_NOME = "Casa"
+# Minutos sem batida até avisar que caiu
+LIMITE_MINUTOS = "10"
+
+# Log só dos erros do Worker; o log de invocação fica desligado
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = false
+
+# Secrets (painel do Cloudflare, Runtime variables and secrets, tipo Secret):
+#   HEARTBEAT_TOKEN   chave nova, usada pelo MikroTik e para ler o /status
+#   PUSHOVER_TOKEN    token da aplicação no Pushover
+#   PUSHOVER_USER     user key do Pushover

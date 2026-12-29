@@ -98,6 +98,12 @@ cloudflare-mcp/
 │   ├── src/            ← worker.js, mcp.js, acesso.js, historico.js, registros.js, b2.js
 │   ├── mikrotik/       ← script do RouterOS
 │   └── test/           ← testes unitários (node --test)
+├── heartbeat/          ← Batida do MikroTik com alerta no Pushover — ver heartbeat/README.md
+│   ├── README.md
+│   ├── wrangler.toml
+│   ├── src/            ← worker.js
+│   ├── mikrotik/       ← script do RouterOS
+│   └── test/           ← testes unitários (node --test)
 └── comm/               ← Hub de comunicação (Telegram + monitor de rede local) — ver comm/README.md
     ├── README.md
     ├── wrangler.toml
@@ -125,6 +131,7 @@ Cada Worker está conectado a este repositório via **Cloudflare Workers Builds*
 | [`browser/`](./browser) | `mcp-browser` | Proxy MCP | Em desenvolvimento | Proxy seguro na frente de um Playwright MCP protegido pelo Cloudflare Access, com OAuth e allowlists de caminho, método e headers |
 | [`play/`](./play) | `mcp-play` | MCP | Em desenvolvimento | Google Play Console: avaliações, faixas, Grupos do Google de teste, produtos e Segurança dos dados, via conta de serviço |
 | [`dns/`](./dns) | `mcp-dns` | MCP | Em desenvolvimento | Recebe o log de DNS de um MikroTik, guarda no Backblaze B2 e responde sobre o histórico por aparelho, domínio e período |
+| [`heartbeat/`](./heartbeat) | `heartbeat` | Cron | Em desenvolvimento | Recebe a batida do MikroTik a cada 5 minutos e avisa no Pushover quando a rede de casa ou um aparelho vigiado cai e quando volta — não é um MCP |
 | [`comm/`](./comm) | `comm` | Webhook | Em desenvolvimento | Hub de comunicação via Telegram, com monitor de rede local (dead man's switch) — não é um MCP |
 
 **Escala de maturidade:**

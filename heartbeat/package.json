@@ -1,0 +1,10 @@
+{
+  "name": "heartbeat",
+  "private": true,
+  "type": "module",
+  "description": "Batida periódica do MikroTik, com alerta no Pushover quando ela para",
+  "scripts": {
+    "check": "for f in src/*.js; do node --check $f || exit 1; done",
+    "test": "node --test test/*.test.js"
+  }
+}
