@@ -108,6 +108,18 @@ test("salva, renomeia e remove aparelhos numa gravação só", async () => {
   assert.match(b2.arquivos.get("config/dispositivos.txt"), /tv da sala/);
 });
 
+test("entrega os nomes para o DNS só com a chave própria", async () => {
+  const pedirNomes = (chave) => pedir("/nomes", { headers: { Authorization: `Bearer ${chave}` } });
+  assert.equal((await pedirNomes(ENV.INGEST_TOKEN)).status, 401);
+  assert.equal((await pedir("/nomes")).status, 401);
+  assert.equal((await enviar("x", ENV.NOMES_TOKEN)).status, 401);
+
+  b2.arquivos.set("config/dispositivos.txt",
+    "192.168.0.9 TV da Sala\n192.168.0.10 Câmera.lan\n192.168.0.11 tv-da-sala\n192.168.0.12 ???\nfe80::1 celular\n");
+  const resposta = await pedirNomes(ENV.NOMES_TOKEN);
+  assert.equal(await resposta.text(), "192.168.0.9 tv-da-sala\n192.168.0.10 camera\n192.168.0.11 tv-da-sala-11\n#fim\n");
+});
+
 test("erros de uso voltam explicados", async () => {
   assert.match(await ferramenta("consultar_dns", { data: "2026-02-30", hora_inicio: 0, hora_fim: 1 }), /data inválida/);
   assert.match(await ferramenta("consultar_dns", { data: "2026-12-28", hora_inicio: 0, hora_fim: 12 }), /12 horas/);

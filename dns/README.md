@@ -90,6 +90,7 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente do passo 2 |
    | `ALLOWED_EMAIL` | Único e-mail que pode consultar |
    | `MCP_SECRET` | Outra chave nova |
+   | `NOMES_TOKEN` | Opcional. Outra chave nova, só para o script de nomes |
 
    Para gerar cada chave nova no PowerShell:
 
@@ -143,9 +144,31 @@ todos na casa, então deixe as ferramentas como **Requer aprovação**.
 Para dar nomes aos aparelhos, peça ao Claude ou envie o arquivo `config/dispositivos.txt` pelo
 painel do B2, com uma linha `IP nome` por aparelho.
 
+### 6. Nomes no DNS do MikroTik (opcional)
+
+`mikrotik/dns-nomes.rsc` busca os nomes dos aparelhos a cada 30 minutos e cria `nome.lan` no
+MikroTik. Nada entra na casa: é o roteador que consulta o Worker.
+
+1. Adicione o secret `NOMES_TOKEN` no Worker, em **Variables and Secrets** (não nas de Build).
+2. Troque `SEU_ENDERECO`, `SEU_TOKEN_NOMES` e a rede no arquivo, cole no terminal e teste com
+   `/system script run dns-nomes`.
+3. Limpe o log normal, como no passo 4, porque o texto do script tem a chave.
+4. Confira com `/ip dns static print where comment="mcp-dns"`.
+
+O nome é ajustado para DNS (`TV da Sala` vira `tv-da-sala.lan`). Só as entradas com
+`comment="mcp-dns"` são trocadas ou removidas. As feitas à mão continuam, e um aparelho pode
+ficar com os dois nomes. Para desligar:
+
+```
+/system scheduler remove dns-nomes
+/system script remove dns-nomes
+/ip dns static remove [find comment="mcp-dns"]
+```
+
 ## Segurança
 
-- A chave do MikroTik só grava. Se vazar, troque `INGEST_TOKEN`; o histórico não fica exposto.
+- A chave do envio só grava. Se vazar, troque `INGEST_TOKEN`; o histórico não fica exposto.
+- A chave dos nomes só lê a lista de aparelhos. Se vazar, troque `NOMES_TOKEN`.
 - A consulta aceita um único e-mail do Google, verificado.
 - O código de acesso só volta para o endereço oficial do Claude ou para o `localhost`
   (Claude Code). Outro destino é recusado.

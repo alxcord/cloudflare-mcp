@@ -46,6 +46,7 @@ export function ligarB2Falso() {
 export const ENV = {
   FUSO_HORAS: "-3",
   INGEST_TOKEN: "chave-de-escrita",
+  NOMES_TOKEN: "chave-de-nomes",
   B2_KEY_ID: "id",
   B2_APPLICATION_KEY: "chave",
   GOOGLE_CLIENT_ID: "google-id",
