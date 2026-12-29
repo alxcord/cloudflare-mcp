@@ -25,6 +25,7 @@ Todas só leem.
 | `resumir_dns` | Totais por domínio, aparelho ou dia, em até 7 dias por chamada |
 | `consultar_dns` | Consultas de um dia com horário, em até 12 horas por chamada |
 | `situacao_dns` | Hora atual, último lote recebido e aparelhos conhecidos |
+| `salvar_dispositivos` | Dá, troca ou remove nomes de aparelhos. É a única que grava |
 
 As duas primeiras filtram por aparelho (nome ou IP) e por trecho do domínio.
 
@@ -35,6 +36,7 @@ As duas primeiras filtram por aparelho (nome ou IP) e por trecho do domínio.
 | `lotes/AAAA-MM-DD/HH/` | Cada envio do MikroTik | `/ingest` |
 | `horas/AAAA-MM-DD/HH.tsv` | Os lotes da hora juntos | cron |
 | `dias/AAAA-MM-DD.tsv` | Total por aparelho e domínio | cron |
+| `config/dispositivos.txt` | Nomes dos aparelhos, uma linha `IP nome` | Claude ou o painel do B2 |
 
 O cron roda a cada 10 minutos e faz um passo por vez: junta uma hora fechada ou soma essa hora
 no dia. O Worker não apaga nada. Quem apaga é a regra de ciclo de vida do bucket.
@@ -88,7 +90,6 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente do passo 2 |
    | `ALLOWED_EMAIL` | Único e-mail que pode consultar |
    | `MCP_SECRET` | Outra chave nova |
-   | `DISPOSITIVOS` | Opcional. Uma linha por aparelho: `IP nome` |
 
    Para gerar cada chave nova no PowerShell:
 
@@ -138,6 +139,9 @@ o `check-certificate`, porque é ele que garante que a chave vai para o Worker c
 Adicione um conector personalizado com a URL `https://mcp-dns.<seu-dominio>/mcp` e entre com a
 conta Google. Use um navegador sem o app do Claude instalado. Os dados mostram a navegação de
 todos na casa, então deixe as ferramentas como **Requer aprovação**.
+
+Para dar nomes aos aparelhos, peça ao Claude ou envie o arquivo `config/dispositivos.txt` pelo
+painel do B2, com uma linha `IP nome` por aparelho.
 
 ## Segurança
 

@@ -1,6 +1,6 @@
 // B2 e Google de mentira para os testes: troca o fetch global e guarda tudo na memória.
 export function ligarB2Falso() {
-  const arquivos = new Map();
+  const arquivos = new Map([["config/dispositivos.txt", "192.168.0.46 pc-sala\n192.168.0.50 notebook\n"]]);
   const estado = { arquivos, chamadas: 0, email: "dono@exemplo.com", emailVerificado: true, falharEnvio: 0 };
 
   globalThis.fetch = async (endereco, opcoes = {}) => {
@@ -52,5 +52,4 @@ export const ENV = {
   GOOGLE_CLIENT_SECRET: "google-segredo",
   ALLOWED_EMAIL: "dono@exemplo.com",
   MCP_SECRET: "segredo-de-teste",
-  DISPOSITIVOS: "192.168.0.46 pc-sala\n192.168.0.50 notebook",
 };
