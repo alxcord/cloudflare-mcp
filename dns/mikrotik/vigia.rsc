@@ -1,10 +1,12 @@
 # Vigia aparelhos da rede: registra quando ligam e desligam, conferindo a cada 1 minuto.
 # A lista vem do Worker (ferramenta salvar_vigiados) e fica em flash/vigiados.txt.
 # Usa ARP ping, que responde mesmo com o firewall do computador bloqueando ping.
-# Troque SEU_ENDERECO, os tokens e a interface antes de colar no terminal do Winbox.
+# Troque SEU_ENDERECO e a interface antes de colar no terminal do Winbox.
 #   SEU_ENDERECO     mcp-dns.<seu-usuario>.workers.dev
-#   SEU_TOKEN_NOMES  o mesmo valor do secret NOMES_TOKEN (só lê a lista)
-#   SEU_TOKEN        o mesmo valor do secret INGEST_TOKEN (só grava)
+# A chave fica no script chave-nomes (só o valor), criado uma vez:
+#   /system script add name=chave-nomes policy=read source="NOMES_TOKEN"
+# A chave fica no script chave-ingest (só o valor), criado uma vez:
+#   /system script add name=chave-ingest policy=read source="INGEST_TOKEN"
 
 # A hora precisa estar certa depois de reiniciar (o aparelho não tem bateria de relógio)
 /system ntp client set enabled=yes
@@ -36,7 +38,7 @@
     :if ($vigiaVolta % 30 = 0) do={
         :do {
             :local nova ([/tool fetch url=($servidor . "/vigiados") check-certificate=yes output=user as-value \
-                http-header-field="Authorization: Bearer SEU_TOKEN_NOMES"]->"data")
+                http-header-field=("Authorization: Bearer " . [/system script get [find name=chave-nomes] source])]->"data")
             # Só grava resposta inteira e diferente, para poupar a flash
             :if ([:typeof [:find $nova "#fim"]] = "num") do={
                 :if ([:len [/file find name=$lista]] = 0) do={
@@ -124,7 +126,7 @@
                 :if ($tam > 4000) do={ :set inicio ($tam - 4000) }
                 :do {
                     /tool fetch url=($servidor . "/presenca\?pc=" . $nome) http-method=post \
-                        http-header-field="Authorization: Bearer SEU_TOKEN,Content-Type: text/plain" \
+                        http-header-field=("Authorization: Bearer " . [/system script get [find name=chave-ingest] source] . ",Content-Type: text/plain") \
                         http-data=[:pick $historico $inicio $tam] check-certificate=yes output=none
                     :set ($vigiaPendente->$nome) false
                 } on-error={

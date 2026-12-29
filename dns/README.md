@@ -137,7 +137,8 @@ No cliente OAuth do Google Cloud (tipo aplicativo da Web), cadastre o retorno
    de 1000 linhas, gira rápido e os avisos do sistema somem mais cedo.
 2. Acerte o fuso, porque o horário das linhas vem do relógio do MikroTik:
    `/system clock set time-zone-name=America/Sao_Paulo`
-3. Troque `SEU_ENDERECO` e `SEU_TOKEN` em `mikrotik/dns-log.rsc` e cole no terminal.
+3. Crie o script `chave-ingest` com o `INGEST_TOKEN` (comando no topo do arquivo), troque
+   `SEU_ENDERECO` em `mikrotik/dns-log.rsc` e cole no terminal.
 4. Teste com `/system script run dns-log`. Deve terminar com `status: finished` e `code: 200`.
 5. Limpe o log normal, porque o RouterOS registra nele o texto do script, com a chave:
    `/system logging action clear action=memory`
@@ -164,7 +165,7 @@ painel do B2, com uma linha `IP nome` por aparelho.
 MikroTik. Nada entra na casa: é o roteador que consulta o Worker.
 
 1. Adicione o secret `NOMES_TOKEN` no Worker, em **Variables and Secrets** (não nas de Build).
-2. Troque `SEU_ENDERECO`, `SEU_TOKEN_NOMES` e a rede no arquivo, cole no terminal e teste com
+2. Crie o script `chave-nomes` com o `NOMES_TOKEN`, troque `SEU_ENDERECO` e a rede no arquivo, cole no terminal e teste com
    `/system script run dns-nomes`.
 3. Limpe o log normal, como no passo 4, porque o texto do script tem a chave.
 4. Confira com `/ip dns static print where comment="mcp-dns"`.
