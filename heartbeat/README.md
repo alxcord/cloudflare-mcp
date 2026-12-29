@@ -102,7 +102,10 @@ dos dados e o estado de cada aparelho.
 4. Limpe o log normal, porque o RouterOS registra nele o texto do script, com a chave:
    `/system logging action clear action=memory`
 
-Para mudar a lista depois, edite o script em **System > Scripts**. Um aparelho que sai da lista
+Com o script [`vigia`](../dns/mikrotik/vigia.rsc) instalado, a lista `vigiar` deixa de valer: o
+heartbeat passa a vigiar os aparelhos com alerta `sim` em `flash/vigiados.txt`, mudada pelo Claude.
+
+Para mudar a lista sem ele, edite o script em **System > Scripts**. Um aparelho que sai da lista
 sai também do estado no Worker.
 
 O endereço é o `workers.dev` porque, no domínio próprio, o Bot Fight Mode pode barrar uma
