@@ -79,7 +79,13 @@
             # Está ligado se qualquer um dos endereços (placas de rede) responder
             :local respostas 0
             :foreach ip in=[:pick $linha 2 [:len $linha]] do={
-                :do { :set respostas ($respostas + [/ping [:tostr $ip] arp-ping=yes interface=$porta count=3]) } on-error={}
+                # O ARP ping pode falhar através do mesh: nesse caso tenta o ping comum
+                :local achou 0
+                :do { :set achou [/ping [:tostr $ip] arp-ping=yes interface=$porta count=3] } on-error={}
+                :if ($achou = 0) do={
+                    :do { :set achou [/ping [:tostr $ip] count=3] } on-error={}
+                }
+                :set respostas ($respostas + $achou)
             }
 
             :local evento ""
@@ -117,7 +123,7 @@
                 :local inicio 0
                 :if ($tam > 4000) do={ :set inicio ($tam - 4000) }
                 :do {
-                    /tool fetch url=($servidor . "/presenca?pc=" . $nome) http-method=post \
+                    /tool fetch url=($servidor . "/presenca\?pc=" . $nome) http-method=post \
                         http-header-field="Authorization: Bearer SEU_TOKEN,Content-Type: text/plain" \
                         http-data=[:pick $historico $inicio $tam] check-certificate=yes output=none
                     :set ($vigiaPendente->$nome) false

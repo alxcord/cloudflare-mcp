@@ -44,7 +44,13 @@
                 }
             } else={
                 # ARP ping responde mesmo com o firewall do aparelho bloqueando ping
-                :do { :set respostas ($respostas + [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3 interval=300ms]) } on-error={}
+                # O ARP ping pode falhar através do mesh: nesse caso tenta o ping comum
+                :local achou 0
+                :do { :set achou [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3 interval=300ms] } on-error={}
+                :if ($achou = 0) do={
+                    :do { :set achou [/ping [:tostr $alvo] count=3 interval=300ms] } on-error={}
+                }
+                :set respostas ($respostas + $achou)
             }
         }
         :set ($dispositivos->$nome) ($respostas > 0)
