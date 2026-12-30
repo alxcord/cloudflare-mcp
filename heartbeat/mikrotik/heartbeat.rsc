@@ -36,7 +36,7 @@
                 :for tentativa from=1 to=2 do={
                     :if ($respostas = 0) do={
                         :foreach a in=[/ip arp find where mac-address=$alvo] do={
-                            :do { :set respostas ($respostas + [/ping [/ip arp get $a address] count=3 interval=300ms]) } on-error={}
+                            :do { :set respostas ($respostas + [/ping [/ip arp get $a address] count=3]) } on-error={}
                         }
                         :if ($respostas = 0 && $tentativa = 1) do={
                             :do { /tool ip-scan interface=$interface address-range=$faixa duration=10s } on-error={}
@@ -47,9 +47,9 @@
                 # ARP ping responde mesmo com o firewall do aparelho bloqueando ping
                 # O ARP ping pode falhar através do mesh: nesse caso tenta o ping comum
                 :local achou 0
-                :do { :set achou [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3 interval=300ms] } on-error={}
+                :do { :set achou [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3] } on-error={}
                 :if ($achou = 0) do={
-                    :do { :set achou [/ping [:tostr $alvo] count=3 interval=300ms] } on-error={}
+                    :do { :set achou [/ping [:tostr $alvo] count=3] } on-error={}
                 }
                 :set respostas ($respostas + $achou)
             }
