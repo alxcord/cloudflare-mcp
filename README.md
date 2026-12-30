@@ -14,7 +14,8 @@ da mesma infraestrutura pessoal, seguindo o mesmo padrão de deploy.
   Só usa APIs nativas do runtime do Workers (`fetch`, `crypto.subtle`, `TextEncoder`).
   As exceções são o `browser/`, um único arquivo TypeScript, e o `play/`, em TypeScript com módulos
   e testes unitários (o Wrangler compila ao fazer o deploy, ainda sem dependências de npm).
-- Nos Workers que são MCPs, a autenticação Claude → Worker é feita por **OAuth 2.1 com PKCE**.
+- Nos Workers que são MCPs, a autenticação Claude → Worker é feita por **OAuth 2.1 com PKCE**,
+  com login pela conta Google no módulo compartilhado [`shared/`](./shared).
   As credenciais de acesso aos serviços externos ficam como **secrets do Worker no
   Cloudflare** — nunca no código.
 - Cada Worker MCP implementa o protocolo MCP (JSON-RPC 2.0 sobre HTTP) diretamente:
@@ -55,6 +56,7 @@ Cada Worker mora na sua própria subpasta, com seu próprio `wrangler.toml`:
 ```
 cloudflare-mcp/
 ├── README.md           ← este arquivo
+├── shared/             ← OAuth 2.1 com login Google usado pelos MCPs — ver shared/README.md
 ├── git/                ← MCP do GitHub — ver git/README.md
 │   ├── README.md
 │   ├── wrangler.toml

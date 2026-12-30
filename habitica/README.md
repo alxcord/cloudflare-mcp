@@ -47,42 +47,13 @@ só o campo `data`, já que o envelope externo não carrega informação útil p
 
 ## Autenticação
 
-Duas camadas:
+**Claude → Worker:** OAuth 2.1 com PKCE e login pela conta Google, no módulo
+[`shared/oauth.js`](../shared/README.md). Sem os secrets do Google, a tela de aprovação pede o
+`MCP_SECRET`. O access token vale 1 hora e o Claude o renova sozinho por até 90 dias sem uso.
+Rotas, configuração do Google e revogação estão no [README do módulo](../shared/README.md).
 
-1. **Claude → Worker**: OAuth 2.1 com PKCE. O Claude segue o fluxo padrão de *authorization
-   code*: abre `/authorize` no navegador, você aprova colando o `MCP_SECRET` uma única vez (na
-   hora de vincular o conector), o Worker devolve um código de uso único, o Claude troca esse
-   código por um **access token Bearer** em `/token`, e passa a usar
-   `Authorization: Bearer <token>` em toda chamada a `/mcp` daí em diante. O token expira em 30
-   dias; depois disso o Claude repete o fluxo automaticamente.
-2. **Worker → Habitica**: o Worker autentica na API do Habitica com **User ID + API Token**,
-   guardados como secrets `HABITICA_USER_ID` e `HABITICA_API_TOKEN`, mandados nos headers
-   `x-api-user` e `x-api-key`. Desde jul/2025 o Habitica também exige um header `x-client` em
-   toda chamada autenticada, no formato `<user-id>-nome-da-ferramenta` — o Worker monta esse
-   valor automaticamente (`<HABITICA_USER_ID>-mcp-habitica`); sem ele a API rejeita a
-   requisição.
-
-Os secrets (`MCP_SECRET`, `HABITICA_USER_ID`, `HABITICA_API_TOKEN`) ficam só no Cloudflare,
-criptografados. Nunca aparecem no código deste repositório.
-
-### Como a autenticação OAuth funciona por dentro (sem banco de dados)
-
-Não há banco, KV nem Durable Object — tudo é **stateless**, usando JWTs (HS256) assinados com o
-`MCP_SECRET` via `crypto.subtle` nativo do Workers:
-
-- O "código de autorização" emitido por `/authorize` é ele mesmo um JWT de vida curta (60s),
-  carregando o `redirect_uri` e o `code_challenge` (PKCE) dentro de si, assinado.
-- `/token` valida a assinatura, confere o PKCE (`code_verifier` batendo com o `code_challenge`
-  original) e emite outro JWT como access token, válido por 30 dias.
-- `/mcp` só precisa validar a assinatura e a validade do JWT recebido — não consulta nada
-  guardado em lugar nenhum.
-- **Não dá para revogar um token individual antes de expirar.** Se precisar invalidar tudo de
-  uma vez (token vazado, por exemplo), a forma é trocar o valor de `MCP_SECRET` no Cloudflare —
-  isso invalida instantaneamente qualquer código ou token já emitido, porque a assinatura deles
-  deixa de bater.
-- Não há registro dinâmico de cliente (`/register` do RFC 7591): o campo **OAuth Client ID** no
-  custom connector do Claude é preenchido manualmente com um valor fixo (o Worker aceita
-  qualquer string ali, não valida contra uma lista).
+**Worker → Habitica:** o Worker autentica com **User ID + API Token**, guardados como secrets
+`HABITICA_USER_ID` e `HABITICA_API_TOKEN`.
 
 ### Sobre o User ID e o API Token do Habitica
 
@@ -167,7 +138,8 @@ POST https://mcp-habitica.<seu-dominio>/mcp
 3. **URL do servidor MCP remoto**: `https://mcp-habitica.<seu-dominio>/mcp`.
 4. Em **Configurações avançadas > ID do Cliente OAuth**, preencha um valor fixo qualquer (ex:
    `claude-habitica`). Deixe **Client Secret** vazio.
-5. Clique em **Adicionar** e depois em **Vincular**. Cole o `MCP_SECRET` na tela de aprovação.
+5. Clique em **Adicionar** e depois em **Vincular**. Entre com a conta Google (ou cole o `MCP_SECRET`,
+   se o Google não estiver configurado).
 6. Confirme que todas as ferramentas ficam com **"Requer aprovação"**.
 
 ### 8. Validar
@@ -187,8 +159,7 @@ Cloudflare Workers Builds detecta o commit, builda e faz o deploy automaticament
   de schema no Worker, os erros que a API do Habitica devolver são repassados como texto.
 - Rate limit documentado: **30 requisições por 60 segundos** por usuário. Excesso retorna `429`,
   que aparece como erro na resposta da ferramenta.
-- Access tokens OAuth não podem ser revogados individualmente antes de expirar (30 dias) — só
-  trocando o `MCP_SECRET`, o que invalida todos de uma vez.
+- Não há revogação de um token isolado. Ver [revogação](../shared/README.md).
 - `/authorize` aplica um delay de 2s em tentativas de senha incorretas, dificultando força
   bruta, mas não impede flood de requisições (DoS por volume). Para proteção adicional, ative o
   **Bot Fight Mode** em **Security > Bots** no painel do Cloudflare.

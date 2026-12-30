@@ -29,28 +29,13 @@ Exemplo de uso pelo Claude: `send_notification` com `message="build falhou"` e `
 
 ## Autenticação
 
-Duas camadas:
+**Claude → Worker:** OAuth 2.1 com PKCE e login pela conta Google, no módulo
+[`shared/oauth.js`](../shared/README.md). Sem os secrets do Google, a tela de aprovação pede o
+`MCP_SECRET`. O access token vale 1 hora e o Claude o renova sozinho por até 90 dias sem uso.
+Rotas, configuração do Google e revogação estão no [README do módulo](../shared/README.md).
 
-1. **Claude → Worker**: OAuth 2.1 com PKCE. O Claude segue o fluxo padrão de *authorization
-   code*: abre `/authorize` no navegador, você aprova colando o `MCP_SECRET` uma única vez (na
-   hora de vincular o conector), o Worker devolve um código de uso único, o Claude troca esse
-   código por um **access token Bearer** em `/token`, e passa a usar
-   `Authorization: Bearer <token>` em toda chamada a `/mcp` daí em diante. O token expira em 30
-   dias; depois disso o Claude repete o fluxo automaticamente.
-2. **Worker → Pushover**: o Worker autentica na API do Pushover enviando o **Application
-   Token** (secret `PUSHOVER_TOKEN`) e a **User Key** (secret `PUSHOVER_USER`) no corpo de cada
-   chamada.
-
-Os secrets (`MCP_SECRET`, `PUSHOVER_TOKEN`, `PUSHOVER_USER`) ficam só no Cloudflare,
-criptografados. Nunca aparecem no código deste repositório.
-
-### Como a autenticação OAuth funciona por dentro (sem banco de dados)
-
-Idêntico ao padrão usado nos outros Workers deste repositório (ver
-[`wger/README.md`](../wger/README.md#como-a-autenticação-oauth-funciona-por-dentro-sem-banco-de-dados)):
-tudo é **stateless**, usando JWTs (HS256) assinados com o `MCP_SECRET` via `crypto.subtle`
-nativo do Workers. Trocar o `MCP_SECRET` no Cloudflare invalida instantaneamente qualquer
-código ou token já emitido.
+**Worker → Pushover:** o Worker envia o **Application Token** (secret `PUSHOVER_TOKEN`) e a
+**User Key** (secret `PUSHOVER_USER`) em cada envio.
 
 ### Sobre as credenciais do Pushover
 
@@ -122,7 +107,8 @@ POST https://mcp-pushover.<seu-dominio>/mcp
 3. **URL do servidor MCP remoto**: `https://mcp-pushover.<seu-dominio>/mcp`.
 4. Em **Configurações avançadas > ID do Cliente OAuth**, preencha um valor fixo qualquer (ex:
    `claude-pushover`). Deixe **Client Secret** vazio.
-5. Clique em **Adicionar** e depois em **Vincular**. Cole o `MCP_SECRET` na tela de aprovação.
+5. Clique em **Adicionar** e depois em **Vincular**. Entre com a conta Google (ou cole o `MCP_SECRET`,
+   se o Google não estiver configurado).
 6. Confirme que a ferramenta fica com **"Requer aprovação"**.
 
 ### 8. Validar
@@ -138,8 +124,7 @@ Cloudflare Workers Builds detecta o commit, builda e faz o deploy automaticament
 
 ## Limitações conhecidas
 
-- Access tokens não podem ser revogados individualmente antes de expirar (30 dias) — só
-  trocando o `MCP_SECRET`, o que invalida todos de uma vez.
+- Não há revogação de um token isolado. Ver [revogação](../shared/README.md).
 - `/authorize` aplica um delay de 2s em tentativas de senha incorretas; para proteção adicional
   contra flood de requisições, ative o **Bot Fight Mode** em **Security > Bots**.
 - O plano gratuito do Pushover limita 10.000 mensagens/mês por Application Token — mais que

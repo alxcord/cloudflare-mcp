@@ -1,0 +1,26 @@
+name: oauth - testes
+
+# Testa o OAuth compartilhado quando ele ou um Worker que o usa muda.
+on:
+  push:
+    branches: [main]
+    paths: ['shared/**', 'git/worker.js', 'wger/worker.js', 'habitica/worker.js', 'memoria/worker.js', 'pushover/worker.js', 'obsidian/worker.js', '.github/workflows/oauth-testes.yml']
+  pull_request:
+    paths: ['shared/**', 'git/worker.js', 'wger/worker.js', 'habitica/worker.js', 'memoria/worker.js', 'pushover/worker.js', 'obsidian/worker.js', '.github/workflows/oauth-testes.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: shared
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test

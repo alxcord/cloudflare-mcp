@@ -54,19 +54,13 @@ Exemplo de uso pelo Claude:
 
 ## Autenticação
 
-Duas camadas independentes:
+**Claude → Worker:** OAuth 2.1 com PKCE e login pela conta Google, no módulo
+[`shared/oauth.js`](../shared/README.md). Sem os secrets do Google, a tela de aprovação pede o
+`MCP_SECRET`. O access token vale 1 hora e o Claude o renova sozinho por até 90 dias sem uso.
+Rotas, configuração do Google e revogação estão no [README do módulo](../shared/README.md).
 
-1. **Claude → Worker (MCP)**: OAuth 2.1 com PKCE — mesmo padrão do `mcp-wger`. O Claude segue
-   o fluxo de *authorization code*, você aprova colando o `MCP_SECRET` uma única vez na tela
-   de aprovação. Um access token JWT (válido por 30 dias) passa a ser usado em toda chamada a
-   `/mcp`. Stateless — sem banco, sem KV. Para invalidar, basta trocar o `MCP_SECRET`.
-
-2. **Scripts/automações → Worker (REST API)**: Bearer token estático. Qualquer chamada a
-   `/api/*` precisa do header `Authorization: Bearer <API_TOKEN>`. O `API_TOKEN` é um secret
-   do Worker — defina qualquer string aleatória longa.
-
-Os secrets (`MCP_SECRET` e `API_TOKEN`) ficam só no Cloudflare, criptografados. Nunca aparecem
-no código deste repositório.
+**Scripts → Worker (API REST):** Bearer token estático no secret `API_TOKEN`, só nas rotas
+`/api/*`.
 
 ## Nota sobre o wrangler.toml
 
@@ -168,7 +162,8 @@ curl https://mcp-memoria.<seu-dominio>/api/nodes \
 3. **URL do servidor MCP remoto**: `https://mcp-memoria.<seu-dominio>/mcp`.
 4. Em **Configurações avançadas > ID do Cliente OAuth**, preencha um valor fixo qualquer
    (ex: `claude-memoria`). Deixe **Client Secret** vazio.
-5. Clique em **Adicionar** e depois em **Vincular**. Cole o `MCP_SECRET` na tela de aprovação.
+5. Clique em **Adicionar** e depois em **Vincular**. Entre com a conta Google (ou cole o `MCP_SECRET`,
+   se o Google não estiver configurado).
 6. Confirme que todas as ferramentas ficam com **"Requer aprovação"**.
 
 > **Atenção:** a URL do conector deve incluir o sufixo `/mcp` no final. Sem ele, o OAuth
@@ -218,8 +213,7 @@ detecta o commit e faz o deploy automaticamente.
 - Traversal de grafo suporta 1 salto direto. Para traversal multi-hop (ex: amigos de amigos),
   é preciso chamar `consultar` múltiplas vezes ou estender o Worker com uma CTE recursiva.
 - A API REST não tem paginação por cursor — usa `limite` para controlar o tamanho do resultado.
-- Access tokens MCP não podem ser revogados individualmente antes de expirar (30 dias). Para
-  invalidar tudo de uma vez, troque o `MCP_SECRET`.
+- Não há revogação de um token isolado. Ver [revogação](../shared/README.md).
 - O `API_TOKEN` é um segredo estático — não expira. Se vazar, troque o valor no Cloudflare.
 - `/authorize` aplica um delay de 2s em tentativas de senha incorretas, dificultando força bruta,
   mas não impede flood de requisições (DoS por volume). Para proteção adicional, ative o

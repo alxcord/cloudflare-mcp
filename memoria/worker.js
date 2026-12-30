@@ -2,7 +2,6 @@
 // Arquivo único, sem build/npm.
 //
 // Secrets necessários (Settings > Variables and Secrets do Worker):
-//   MCP_SECRET  — chave de assinatura dos JWTs OAuth + senha da tela de aprovação
 //   API_TOKEN   — Bearer token estático para a API REST (/api/*)
 //
 // D1 binding (wrangler.toml + Settings > Bindings do Worker):
@@ -12,12 +11,6 @@
 // Após o primeiro deploy bem-sucedido, inicializar as tabelas uma única vez:
 //   curl -X POST https://mcp-memoria.<seu-dominio>/api/init \
 //     -H "Authorization: Bearer <API_TOKEN>"
-//
-// Rotas OAuth (para o Claude via custom connector MCP):
-//   GET  /.well-known/oauth-authorization-server  — metadata OAuth
-//   GET  /authorize                                — tela de aprovação
-//   POST /token                                    — troca code por access_token
-//   POST /mcp                                      — endpoint MCP (Bearer JWT)
 //
 // Rotas REST (para scripts/automações, auth: Bearer <API_TOKEN>):
 //   POST   /api/init               — cria tabelas (idempotente, rodar uma vez)
@@ -33,9 +26,13 @@
 // Nós (nodes) e arestas (edges) têm atributos livres (JSON) e timestamps
 // criado_em / atualizado_em, mantidos automaticamente pelo Worker — não
 // precisam ser passados manualmente em `atributos`.
+//
+// Autenticacao: OAuth 2.1 + PKCE sem estado, no modulo ../shared/oauth.js
+//   MCP_SECRET  - assina os tokens (trocar o valor revoga tudo)
+//   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, ALLOWED_EMAIL - login com a conta Google.
+//   Sem esses tres, a tela de aprovacao pede o MCP_SECRET.
 
-const AUTH_CODE_TTL = 60;
-const ACCESS_TOKEN_TTL = 60 * 60 * 24 * 30; // 30 dias
+import { handleOAuth, requireAccess } from '../shared/oauth.js';
 
 // ── JSON-RPC helpers ──────────────────────────────────────────────────────────
 
@@ -44,62 +41,6 @@ function jsonRpcResult(id, result) {
 }
 function jsonRpcError(id, code, message) {
   return { jsonrpc: '2.0', id, error: { code, message } };
-}
-
-// ── base64url + JWT HS256 (sem libs externas) ─────────────────────────────────
-
-function b64urlEncode(bytes) {
-  let binary = '';
-  bytes.forEach(b => binary += String.fromCharCode(b));
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function b64urlEncodeStr(str) {
-  return b64urlEncode(new TextEncoder().encode(str));
-}
-function b64urlDecodeToBytes(b64url) {
-  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(b64url.length / 4) * 4, '=');
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-function b64urlDecodeToStr(b64url) {
-  return new TextDecoder().decode(b64urlDecodeToBytes(b64url));
-}
-async function hmacKey(secret) {
-  return crypto.subtle.importKey(
-    'raw', new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
-  );
-}
-async function signJWT(payload, secret) {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const h = b64urlEncodeStr(JSON.stringify(header));
-  const p = b64urlEncodeStr(JSON.stringify(payload));
-  const input = `${h}.${p}`;
-  const key = await hmacKey(secret);
-  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(input));
-  return `${input}.${b64urlEncode(new Uint8Array(sig))}`;
-}
-async function verifyJWT(token, secret) {
-  const parts = String(token).split('.');
-  if (parts.length !== 3) throw new Error('JWT malformado');
-  const [h, p, sigB64] = parts;
-  const key = await hmacKey(secret);
-  const valid = await crypto.subtle.verify(
-    'HMAC', key, b64urlDecodeToBytes(sigB64), new TextEncoder().encode(`${h}.${p}`)
-  );
-  if (!valid) throw new Error('Assinatura inválida');
-  const payload = JSON.parse(b64urlDecodeToStr(p));
-  if (typeof payload.exp === 'number' && Date.now() / 1000 > payload.exp) throw new Error('Token expirado');
-  return payload;
-}
-
-// ── PKCE (S256) ───────────────────────────────────────────────────────────────
-
-async function sha256B64url(str) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return b64urlEncode(new Uint8Array(digest));
 }
 
 // ── D1 — schema e helpers ─────────────────────────────────────────────────────
@@ -525,117 +466,10 @@ async function handleApi(env, request, url) {
 
 // ── OAuth 2.1 + PKCE ──────────────────────────────────────────────────────────
 
-function htmlResponse(body, status = 200) {
-  return new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-}
 function jsonResponse(obj, status = 200, extra = {}) {
   return new Response(JSON.stringify(obj), {
     status, headers: { 'Content-Type': 'application/json', ...extra }
   });
-}
-
-function approveForm(params, error) {
-  const hidden = Object.entries(params)
-    .map(([k, v]) => `<input type="hidden" name="${k}" value="${String(v || '').replace(/"/g, '&quot;')}">`)
-    .join('\n    ');
-  return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Autorizar acesso</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 80px auto; padding: 0 16px; color: #111; }
-  h1 { font-size: 18px; }
-  input[type=password] { width: 100%; padding: 10px; font-size: 16px; margin: 12px 0; box-sizing: border-box; }
-  button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
-  .err { color: #b00020; font-size: 14px; }
-</style></head>
-<body>
-  <h1>Autorizar acesso ao MCP Memória</h1>
-  <p>Cole o segredo (MCP_SECRET) para aprovar esta conexão.</p>
-  ${error ? `<p class="err">${error}</p>` : ''}
-  <form method="GET" action="/authorize">
-    ${hidden}
-    <input type="password" name="key" placeholder="MCP_SECRET" autofocus required>
-    <button type="submit">Aprovar</button>
-  </form>
-</body></html>`;
-}
-
-async function handleAuthorize(env, url) {
-  const p = url.searchParams;
-  const redirect_uri = p.get('redirect_uri');
-  const code_challenge = p.get('code_challenge');
-  const code_challenge_method = p.get('code_challenge_method') || 'S256';
-  const response_type = p.get('response_type') || 'code';
-  const client_id = p.get('client_id') || '';
-  const state = p.get('state') || '';
-  const key = p.get('key');
-
-  if (!redirect_uri || response_type !== 'code' || !code_challenge || code_challenge_method !== 'S256') {
-    return htmlResponse('Requisição OAuth inválida.', 400);
-  }
-
-  const issuer = url.origin;
-  const formParams = { client_id, redirect_uri, state, code_challenge, code_challenge_method, response_type };
-
-  if (key === null) return htmlResponse(approveForm(formParams));
-  if (!env.MCP_SECRET || key !== env.MCP_SECRET) {
-    await new Promise(r => setTimeout(r, 2000));
-    return htmlResponse(approveForm(formParams, 'Segredo incorreto. Tente de novo.'), 401);
-  }
-
-  const code = await signJWT({
-    iss: issuer, aud: client_id, redirect_uri, code_challenge,
-    typ: 'auth_code',
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + AUTH_CODE_TTL
-  }, env.MCP_SECRET);
-
-  const redirect = new URL(redirect_uri);
-  redirect.searchParams.set('code', code);
-  if (state) redirect.searchParams.set('state', state);
-  return Response.redirect(redirect.toString(), 302);
-}
-
-async function handleToken(env, request) {
-  const contentType = request.headers.get('Content-Type') || '';
-  let params;
-  if (contentType.includes('application/json')) {
-    params = await request.json();
-  } else {
-    params = Object.fromEntries((await request.formData()).entries());
-  }
-  const { grant_type, code, redirect_uri, code_verifier, client_id } = params;
-  if (grant_type !== 'authorization_code') return jsonResponse({ error: 'unsupported_grant_type' }, 400);
-  if (!code || !redirect_uri || !code_verifier) return jsonResponse({ error: 'invalid_request' }, 400);
-
-  let payload;
-  try { payload = await verifyJWT(code, env.MCP_SECRET); }
-  catch (e) { return jsonResponse({ error: 'invalid_grant', error_description: e.message }, 400); }
-
-  if (payload.typ !== 'auth_code' || payload.redirect_uri !== redirect_uri) {
-    return jsonResponse({ error: 'invalid_grant' }, 400);
-  }
-  if (await sha256B64url(code_verifier) !== payload.code_challenge) {
-    return jsonResponse({ error: 'invalid_grant', error_description: 'PKCE code_verifier não confere' }, 400);
-  }
-
-  const issuer = new URL(request.url).origin;
-  const accessToken = await signJWT({
-    iss: issuer, aud: client_id || payload.aud, sub: 'user',
-    typ: 'access_token',
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + ACCESS_TOKEN_TTL
-  }, env.MCP_SECRET);
-
-  return jsonResponse({ access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TOKEN_TTL });
-}
-
-async function requireBearerJWT(env, request) {
-  const auth = request.headers.get('Authorization') || '';
-  const match = auth.match(/^Bearer\s+(.+)$/i);
-  if (!match) throw new Error('missing bearer token');
-  const payload = await verifyJWT(match[1], env.MCP_SECRET);
-  if (payload.typ !== 'access_token') throw new Error('token type inválido');
-  return payload;
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────
@@ -643,37 +477,18 @@ async function requireBearerJWT(env, request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const issuer = url.origin;
 
-    if (url.pathname === '/.well-known/oauth-authorization-server' && request.method === 'GET') {
-      return jsonResponse({
-        issuer,
-        authorization_endpoint: `${issuer}/authorize`,
-        token_endpoint: `${issuer}/token`,
-        response_types_supported: ['code'],
-        grant_types_supported: ['authorization_code'],
-        code_challenge_methods_supported: ['S256'],
-        token_endpoint_auth_methods_supported: ['none']
-      });
-    }
-    if (url.pathname === '/authorize' && request.method === 'GET') {
-      return handleAuthorize(env, url);
-    }
-    if (url.pathname === '/token' && request.method === 'POST') {
-      return handleToken(env, request);
-    }
+    const oauth = await handleOAuth(request, env, 'MCP Memória');
+    if (oauth) return oauth;
+
     if (url.pathname.startsWith('/api/')) {
       try { return await handleApi(env, request, url); }
       catch (e) { return jsonResponse({ error: e.message }, 500); }
     }
     if (url.pathname === '/mcp') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-      try { await requireBearerJWT(env, request); }
-      catch (e) {
-        return jsonResponse({ error: 'invalid_token', error_description: e.message }, 401, {
-          'WWW-Authenticate': `Bearer resource_metadata="${issuer}/.well-known/oauth-authorization-server"`
-        });
-      }
+      const denied = await requireAccess(request, env);
+      if (denied) return denied;
       let body;
       try { body = await request.json(); }
       catch { return jsonResponse(jsonRpcError(null, -32700, 'Parse error'), 400); }
