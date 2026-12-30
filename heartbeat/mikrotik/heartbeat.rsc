@@ -1,7 +1,8 @@
 # Batida do MikroTik para o Worker heartbeat, a cada 5 minutos.
-# Troque SEU_ENDERECO, SEU_TOKEN e a lista de aparelhos antes de colar no terminal do Winbox.
+# Troque SEU_ENDERECO e a lista de aparelhos antes de colar no terminal do Winbox.
 #   SEU_ENDERECO  heartbeat.<seu-usuario>.workers.dev
-#   SEU_TOKEN     o mesmo valor do secret HEARTBEAT_TOKEN
+# A chave fica no script chave-heartbeat (só o valor), criado uma vez:
+#   /system script add name=chave-heartbeat policy=read source="HEARTBEAT_TOKEN"
 
 /system script add name=heartbeat policy=ftp,read,write,test dont-require-permissions=no source={
     # Aparelhos sempre ligados para vigiar: "nome"="IP" ou "nome"="MAC". Deixe {} para nenhum.
@@ -44,7 +45,13 @@
                 }
             } else={
                 # ARP ping responde mesmo com o firewall do aparelho bloqueando ping
-                :do { :set respostas ($respostas + [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3 interval=300ms]) } on-error={}
+                # O ARP ping pode falhar através do mesh: nesse caso tenta o ping comum
+                :local achou 0
+                :do { :set achou [/ping [:tostr $alvo] arp-ping=yes interface=$interface count=3 interval=300ms] } on-error={}
+                :if ($achou = 0) do={
+                    :do { :set achou [/ping [:tostr $alvo] count=3 interval=300ms] } on-error={}
+                }
+                :set respostas ($respostas + $achou)
             }
         }
         :set ($dispositivos->$nome) ($respostas > 0)
@@ -58,7 +65,7 @@
 
     :do {
         /tool fetch url="https://SEU_ENDERECO/beat" http-method=post \
-            http-header-field="Authorization: Bearer SEU_TOKEN,Content-Type: application/json" \
+            http-header-field=("Authorization: Bearer " . [/system script get [find name=chave-heartbeat] source] . ",Content-Type: application/json") \
             http-data=[:serialize to=json value=$dados] check-certificate=yes output=none
     } on-error={
         :log warning "heartbeat: falha ao enviar"

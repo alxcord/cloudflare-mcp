@@ -1,7 +1,7 @@
 # Envia as consultas DNS do MikroTik para o Worker mcp-dns, a cada 5 minutos.
-# Troque SEU_ENDERECO e SEU_TOKEN antes de colar no terminal do Winbox.
-#   SEU_ENDERECO  mcp-dns.<seu-usuario>.workers.dev
-#   SEU_TOKEN     o mesmo valor do secret INGEST_TOKEN (só permite gravar)
+# Troque SEU_ENDERECO (mcp-dns.<seu-usuario>.workers.dev) antes de colar no terminal do Winbox.
+# A chave fica no script chave-ingest (só o valor), criado uma vez:
+#   /system script add name=chave-ingest policy=read source="INGEST_TOKEN"
 
 # Buffer próprio na memória RAM: não ocupa o log normal e não grava na flash
 /system logging action add name=dnslog target=memory memory-lines=5000
@@ -42,7 +42,7 @@
         }
         :do {
             /tool fetch url="https://SEU_ENDERECO/ingest" http-method=post \
-                http-header-field="Authorization: Bearer SEU_TOKEN,Content-Type: text/plain" \
+                http-header-field=("Authorization: Bearer " . [/system script get [find name=chave-ingest] source] . ",Content-Type: text/plain") \
                 http-data=$corpo check-certificate=yes output=none
             # Só avança se o Worker confirmou; se falhar, reenvia na próxima vez
             :set dnsLogUltimo ($ids->($i - 1))

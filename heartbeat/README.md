@@ -92,7 +92,8 @@ dos dados e o estado de cada aparelho.
 
 ### 2. MikroTik
 
-1. Em `mikrotik/heartbeat.rsc`, troque `SEU_ENDERECO`, `SEU_TOKEN`, a faixa da rede e a lista
+1. Crie o script `chave-heartbeat` com o `HEARTBEAT_TOKEN` (comando no topo do arquivo). Em
+   `mikrotik/heartbeat.rsc`, troque `SEU_ENDERECO`, a faixa da rede e a lista
    `vigiar`. Ponha só aparelhos que ficam sempre ligados. Cada um vai por IP, quando tem reserva
    no DHCP, ou por MAC, quando não tem (por exemplo, uma unidade secundária de um mesh). Pelo MAC,
    o script acha o IP atual na tabela ARP. Se ele não responde, varre a rede uma vez por 10

@@ -1,11 +1,13 @@
 # Cria nomes .lan no DNS do MikroTik a partir da lista de aparelhos do mcp-dns.
-# Troque SEU_ENDERECO, SEU_TOKEN_NOMES e a rede abaixo antes de colar no terminal do Winbox.
+# Troque SEU_ENDERECO e a rede abaixo antes de colar no terminal do Winbox.
 #   SEU_ENDERECO     mcp-dns.<seu-usuario>.workers.dev
-#   SEU_TOKEN_NOMES  o mesmo valor do secret NOMES_TOKEN (só permite ler os nomes)
 #   192.168.0.0/24   a rede da casa; endereços de fora dela são ignorados
 #
 # Só mexe nas entradas com comment="mcp-dns", criadas por ele. As feitas à mão ficam
 # como estão, e um nome que já existe não é criado de novo.
+
+# A chave fica no script chave-nomes (só o valor), criado uma vez:
+#   /system script add name=chave-nomes policy=read source="NOMES_TOKEN"
 
 /system script add name=dns-nomes policy=read,write,test dont-require-permissions=no source={
     :local rede 192.168.0.0/24
@@ -13,7 +15,7 @@
 
     # Se a busca falhar, o script para aqui e o DNS não muda
     :local resposta ([/tool fetch url="https://SEU_ENDERECO/nomes" \
-        http-header-field="Authorization: Bearer SEU_TOKEN_NOMES" \
+        http-header-field=("Authorization: Bearer " . [/system script get [find name=chave-nomes] source]) \
         check-certificate=yes output=user as-value]->"data")
     :if ([:typeof [:find $resposta "#fim"]] != "num") do={ :error "dns-nomes: lista incompleta" }
 
