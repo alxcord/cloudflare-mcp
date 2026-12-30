@@ -92,15 +92,13 @@ Para indexar outro vault, acrescente uma linha em `vaults.json`:
 
 ## Autenticação
 
-Duas camadas independentes, no mesmo padrão do `mcp-memoria`:
+**Claude → Worker:** OAuth 2.1 com PKCE e login pela conta Google, no módulo
+[`shared/oauth.js`](../shared/README.md). Sem os secrets do Google, a tela de aprovação pede o
+`MCP_SECRET`. O access token vale 1 hora e o Claude o renova sozinho por até 90 dias sem uso.
+Rotas, configuração do Google e revogação estão no [README do módulo](../shared/README.md).
 
-1. **Claude → Worker (MCP)**: OAuth 2.1 com PKCE. Você aprova colando o `MCP_SECRET` uma única vez
-   na tela de aprovação. Um access token JWT (válido por 30 dias) passa a ser usado em toda
-   chamada a `/mcp`. Stateless. Para invalidar, basta trocar o `MCP_SECRET`.
-2. **Indexador → Worker (API)**: Bearer token estático. Toda chamada a `/api/*` precisa do header
-   `Authorization: Bearer <API_TOKEN>`.
-
-Os secrets ficam só no Cloudflare e no GitHub, criptografados. Nunca no código.
+**Indexador → Worker (API):** Bearer token estático no secret `API_TOKEN`, nas rotas `/api/*`
+(ver [README-api-busca.md](./README-api-busca.md)).
 
 ## Nota sobre o wrangler.toml
 
@@ -170,8 +168,9 @@ hora em hora.
 3. **URL do servidor MCP remoto**: `https://mcp-obsidian.<seu-dominio>/mcp`.
 4. Em **Configurações avançadas > ID do Cliente OAuth**, preencha um valor fixo (ex:
    `claude-obsidian`). O Worker não valida esse ID, ele só vai dentro do token. Quem libera o
-   acesso é o `MCP_SECRET`. Deixe **Client Secret** vazio.
-5. Clique em **Adicionar** e depois em **Vincular**. Cole o `MCP_SECRET` na tela de aprovação.
+   acesso é o login. Deixe **Client Secret** vazio.
+5. Clique em **Adicionar** e depois em **Vincular**. Entre com a conta Google (ou cole o `MCP_SECRET`,
+   se o Google não estiver configurado).
 6. Confirme que todas as ferramentas ficam com **"Requer aprovação"**.
 
 > **Atenção:** a URL do conector deve incluir o sufixo `/mcp`.
@@ -196,6 +195,5 @@ faz o deploy automaticamente. Mudanças nas regras de limpeza do `indexador.py` 
   arquivo original, use o `mcp-git`.
 - O limite gratuito de escrita do D1 (100 mil linhas/dia) é da conta toda. A carga inicial de um
   vault de cerca de 2 mil notas usa uma fração disso, e o indexador para sozinho em 50 mil.
-- Access tokens MCP não podem ser revogados individualmente antes de expirar (30 dias). Para
-  invalidar tudo de uma vez, troque o `MCP_SECRET`.
+- Não há revogação de um token isolado. Ver [revogação](../shared/README.md).
 - O `API_TOKEN` é um segredo estático e não expira. Se vazar, troque o valor no Cloudflare e no GitHub.
