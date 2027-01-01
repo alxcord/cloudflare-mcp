@@ -188,3 +188,13 @@ test('sem descrição o campo fica vazio, e reenviar em branco não apaga', asyn
   const r = await salvar(env, { link: 'https://a.test/1', descricao: '' });
   assert.equal(r.dados.atributos.descricao, 'minha nota');
 });
+
+test('debug registra os passos; sem debug não grava diagnóstico', async () => {
+  const env = await criarEnv();
+  responder = tiktokSemLegenda('<title>Bloqueado</title><script id="outro"></script>');
+  assert.equal((await salvar(env, { link: VIDEO })).dados.atributos.diagnostico, undefined);
+  const r = await salvar(env, { link: VIDEO, debug: 'true' });
+  assert.match(r.dados.atributos.diagnostico, /oembed: status 200/);
+  assert.match(r.dados.atributos.diagnostico, /bloco de dados não/);
+  assert.match(r.dados.atributos.diagnostico, /título "Bloqueado", scripts \[outro\]/);
+});
