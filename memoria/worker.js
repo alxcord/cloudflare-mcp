@@ -514,14 +514,23 @@ function acharVideo(no, id) {
 
 // Plano B: a página de incorporação traz a legenda num bloco JSON.
 // Não é uma API oficial, então pode parar de funcionar se o TikTok mudar o site.
-async function lerEmbedTikTok(id) {
+async function lerEmbedTikTok(id, log) {
   try {
     const res = await buscar(`https://www.tiktok.com/embed/v2/${id}`);
+    log(`embed: status ${res.status}`);
     if (!res.ok) return {};
     const html = await lerComeco(res);
     const json = html.match(/<script[^>]*id="__FRONTITY_CONNECT_STATE__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
-    return (json && acharVideo(JSON.parse(json), id)) || {};
-  } catch {
+    const video = json && acharVideo(JSON.parse(json), id);
+    log(`embed: ${html.length} caracteres, bloco de dados ${json ? 'sim' : 'não'}, vídeo ${video ? 'sim' : 'não'}`);
+    if (!video) {
+      // Ajuda a descobrir se o formato mudou ou se veio uma página de bloqueio
+      const ids = [...html.matchAll(/<script[^>]*\sid="([^"]+)"/g)].map(m => m[1]);
+      log(`embed: título "${html.match(/<title[^>]*>([^<]*)/i)?.[1] || ''}", scripts [${ids.join(', ')}]`);
+    }
+    return video || {};
+  } catch (erro) {
+    log(`embed: erro ${erro.message}`);
     return {};
   }
 }
@@ -535,7 +544,7 @@ function dadosDoEndereco(url) {
 
 // Devolve { titulo, legenda, autor, autor_url, plataforma, url_final, hashtags }.
 // Só vêm os campos encontrados. Qualquer erro devolve {} e o link é salvo mesmo assim.
-async function buscarMetadados(url) {
+async function buscarMetadados(url, log) {
   try {
     const dados = {};
     let alvo = url;
@@ -550,12 +559,15 @@ async function buscarMetadados(url) {
         alvo = final.origin + final.pathname; // sem parâmetros de rastreio
         if (alvo !== url) dados.url_final = alvo;
       }
+      log(`link: status ${pagina.status}, destino ${final.hostname}${final.pathname}`);
     }
 
     if (site) {
       const res = await buscar(site.api + encodeURIComponent(alvo));
+      log(`oembed: status ${res.status}`);
       if (res.ok) {
         const o = await res.json();
+        log(`oembed: campos [${Object.keys(o).join(', ')}]`);
         // No TikTok o "title" é a legenda do vídeo; no YouTube é o título.
         if (site.dominio === 'tiktok.com') dados.legenda = o.title;
         else dados.titulo = o.title;
@@ -569,7 +581,7 @@ async function buscarMetadados(url) {
         dados.midia = midia;
         dados.perfil = perfil;
         if (!dados.legenda && id) {
-          const extra = await lerEmbedTikTok(id);
+          const extra = await lerEmbedTikTok(id, log);
           dados.legenda = extra.legenda;
           dados.autor ||= extra.autor;
           dados.perfil ||= extra.perfil && `@${extra.perfil}`;
@@ -577,6 +589,7 @@ async function buscarMetadados(url) {
       }
     } else {
       pagina = await buscar(url);
+      log(`pagina: status ${pagina.status}`);
       if (pagina.ok && (pagina.headers.get('Content-Type') || '').includes('text/html')) {
         const html = await lerComeco(pagina);
         const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
@@ -588,7 +601,8 @@ async function buscarMetadados(url) {
 
     if (dados.legenda) dados.hashtags = normalizarTags(separarHashtags(dados.legenda).tags);
     return Object.fromEntries(Object.entries(dados).filter(([, v]) => v));
-  } catch {
+  } catch (erro) {
+    log(`erro: ${erro.message}`);
     return {};
   }
 }
@@ -619,10 +633,19 @@ async function gravarLink(DB, body) {
 
   // Só entram os campos preenchidos, para não apagar o que já existe.
   // "descricao" é o texto do usuário; "legenda" é o que veio do site.
-  const { titulo: tituloPagina, ...meta } = await buscarMetadados(url);
+  // Modo debug ("debug": true no corpo): registra cada passo no log do Worker e no registro
+  const debug = String(body.debug) === 'true';
+  const passos = [];
+  const log = (passo) => {
+    if (!debug) return;
+    passos.push(passo);
+    console.log(`[links] ${passo}`);
+  };
+  const { titulo: tituloPagina, ...meta } = await buscarMetadados(url, log);
   const atributos = { url, ...meta };
   if (digitado.texto) atributos.descricao = digitado.texto;
   if (tags) atributos.tags = tags;
+  if (passos.length) atributos.diagnostico = passos.join(' | ');
 
   // Mesmo link de novo: completa o registro que já existe.
   const existente = await DB.prepare(
