@@ -1,0 +1,9 @@
+{
+  "name": "mcp-memoria",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check worker.js",
+    "test": "node --test test/*.test.js"
+  }
+}

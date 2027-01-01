@@ -416,7 +416,86 @@ function requireApiToken(env, request) {
   }
 }
 
+// ── Salvar links pelo celular ─────────────────────────────────────────────────
+//
+// POST /api/links, auth: Bearer <LINKS_TOKEN>
+// Body JSON: { link, titulo?, descricao?, tags? }
+//
+// O LINKS_TOKEN é um secret separado do API_TOKEN e só vale nesta rota. Quem
+// tiver esse token grava links, mas não lê nem apaga nada do grafo.
+
+// Separa a URL do texto compartilhado. Alguns apps mandam "Título https://...".
+function separarLink(texto) {
+  const achado = String(texto || '').match(/https?:\/\/[^\s<>"]+/i);
+  if (!achado) return null;
+  const resto = texto.replace(achado[0], ' ').replace(/\s+/g, ' ').trim();
+  return { url: achado[0], resto };
+}
+
+// Deixa as tags sempre no mesmo formato: "Impressão 3D, #Gato" -> "impressao-3d, gato"
+function normalizarTags(tags) {
+  const lista = Array.isArray(tags) ? tags : String(tags || '').split(',');
+  const limpas = lista
+    .map(t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())
+    .map(t => t.trim().replace(/^#/, '').replace(/\s+/g, '-'))
+    .filter(Boolean);
+  return [...new Set(limpas)].join(', ');
+}
+
+async function gravarLink(DB, body) {
+  const separado = separarLink(body.link);
+  if (!separado) return { status: 400, dados: { error: 'nenhum link encontrado no campo link' } };
+
+  const { url, resto } = separado;
+  const titulo = String(body.titulo || '').trim();
+
+  // Só entram os campos preenchidos, para não apagar o que já existe.
+  const atributos = { url };
+  const descricao = String(body.descricao || '').trim();
+  const tags = normalizarTags(body.tags);
+  if (descricao) atributos.descricao = descricao;
+  if (tags) atributos.tags = tags;
+
+  // Mesmo link de novo: completa o registro que já existe.
+  const existente = await DB.prepare(
+    "SELECT nome FROM nodes WHERE tipo = 'link' AND json_extract(atributos, '$.url') = ?"
+  ).bind(url).first();
+  if (existente) {
+    const dados = await toolGravarEntidade(DB, { nome: existente.nome, tipo: 'link', atributos });
+    return { status: 200, dados };
+  }
+
+  // Link novo com título já usado por outro link: a URL no nome evita sobrescrever o antigo.
+  let nome = titulo || resto || url;
+  const repetido = await DB.prepare(
+    "SELECT id FROM nodes WHERE tipo = 'link' AND nome = ?"
+  ).bind(nome).first();
+  if (repetido) nome = `${nome} (${url})`;
+
+  const dados = await toolGravarEntidade(DB, {
+    nome, tipo: 'link', atributos: { ...atributos, status: 'nao_lido' }
+  });
+  return { status: 201, dados };
+}
+
+async function handleLinks(env, request) {
+  const auth = request.headers.get('Authorization') || '';
+  if (!env.LINKS_TOKEN || auth !== `Bearer ${env.LINKS_TOKEN}`) {
+    return jsonResponse({ error: 'unauthorized' }, 401);
+  }
+  if (request.method !== 'POST') return jsonResponse({ error: 'use POST' }, 405);
+
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') return jsonResponse({ error: 'JSON inválido' }, 400);
+
+  const { status, dados } = await gravarLink(env.DB, body);
+  return jsonResponse(dados, status);
+}
+
 async function handleApi(env, request, url) {
+  // Rota com token próprio, conferida antes do API_TOKEN
+  if (url.pathname === '/api/links') return handleLinks(env, request);
+
   try { requireApiToken(env, request); }
   catch { return jsonResponse({ error: 'unauthorized' }, 401); }
 

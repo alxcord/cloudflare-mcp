@@ -36,6 +36,7 @@ API REST com autenticação separada por Bearer token estático.
 | `POST` | `/api/nodes` | Cria ou atualiza nó (`{nome, tipo, atributos}`) |
 | `PATCH` | `/api/nodes/:id` | Atualiza campos de um nó pelo ID |
 | `DELETE` | `/api/nodes/:id` | Remove nó e arestas ligadas |
+| `POST` | `/api/links` | Salva um link (`{link, titulo, descricao, tags}`). Usa o `LINKS_TOKEN`, não o `API_TOKEN` |
 | `POST` | `/api/edges` | Cria aresta (`{origem, tipo_relacao, destino}`) |
 | `DELETE` | `/api/edges/:id` | Remove aresta pelo ID |
 | `GET` | `/api/query` | Traversal de grafo (`?origem=&via_relacao=&destino=&tipo=&limite=`) |
@@ -123,6 +124,7 @@ Em **Settings > Variables and Secrets > Add variable**, adicione:
 - `MCP_SECRET` — string aleatória longa (senha da tela de aprovação OAuth e chave de assinatura
   dos tokens). Marcar como **Secret**.
 - `API_TOKEN` — string aleatória longa, diferente do `MCP_SECRET` (Bearer token da API REST).
+- `LINKS_TOKEN` — string aleatória longa, só para `POST /api/links` (atalho do celular). Não lê nem apaga o grafo.
   Marcar como **Secret**.
 
 Não precisa de redeploy — os secrets são lidos em runtime.
