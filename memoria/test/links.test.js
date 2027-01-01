@@ -170,7 +170,7 @@ test('TikTok: busca a legenda na página de incorporação', async () => {
   assert.equal(r.dados.atributos.marcador, 'completo');
 });
 
-test('TikTok sem legenda: grava sugestão e marca como incompleto', async () => {
+test('TikTok sem legenda: marca como incompleto', async () => {
   const env = await criarEnv();
   responder = tiktokSemLegenda('<html></html>');
   const r = await salvar(env, { link: VIDEO, descricao: 'treino #calistenia' });
@@ -178,5 +178,13 @@ test('TikTok sem legenda: grava sugestão e marca como incompleto', async () => 
   assert.equal(r.dados.atributos.origem, 'tiktok');
   assert.equal(r.dados.atributos.midia, 'video');
   assert.equal(r.dados.atributos.marcador, 'incompleto');
-  assert.equal(r.dados.atributos.descricao_sugerida, 'Vídeo do TikTok de @fulano: treino (calistenia)');
+  assert.equal(r.dados.atributos.descricao, 'treino');
+});
+
+test('sem descrição o campo fica vazio, e reenviar em branco não apaga', async () => {
+  const env = await criarEnv();
+  assert.equal((await salvar(env, { link: 'https://a.test/1', descricao: '' })).dados.atributos.descricao, '');
+  await salvar(env, { link: 'https://a.test/1', descricao: 'minha nota' });
+  const r = await salvar(env, { link: 'https://a.test/1', descricao: '' });
+  assert.equal(r.dados.atributos.descricao, 'minha nota');
 });
