@@ -1,5 +1,5 @@
 // Testes do POST /api/links. Usa o SQLite do Node no lugar do D1.
-import { test } from 'node:test';
+import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../worker.js';
@@ -19,6 +19,11 @@ function criarD1() {
   };
   return { prepare, batch: async (lista) => { for (const s of lista) await s.run(); } };
 }
+
+// Os testes não acessam a internet: cada um diz o que o "site" responde.
+let responder = () => new Response('', { status: 404 });
+globalThis.fetch = async (url) => responder(String(url));
+beforeEach(() => { responder = () => new Response('', { status: 404 }); });
 
 async function criarEnv() {
   const env = { DB: criarD1(), API_TOKEN: 'token-geral', LINKS_TOKEN: 'token-links' };
@@ -91,4 +96,51 @@ test('recusa JSON inválido e texto sem link', async () => {
   const env = await criarEnv();
   assert.equal((await salvar(env, null)).status, 400);
   assert.equal((await salvar(env, { link: 'sem link' })).status, 400);
+});
+
+test('TikTok: segue o link curto e guarda legenda, autor e hashtags', async () => {
+  const env = await criarEnv();
+  const final = 'https://www.tiktok.com/@fulano/video/123';
+  const pedidos = [];
+  responder = (url) => {
+    pedidos.push(url);
+    if (url.includes('/oembed')) {
+      return Response.json({
+        title: 'Poses de calistenia #Treino #calistenia', author_name: 'Fulano',
+        author_url: 'https://www.tiktok.com/@fulano', provider_name: 'TikTok'
+      });
+    }
+    const res = new Response('');
+    Object.defineProperty(res, 'url', { value: `${final}?_t=rastreio` });
+    return res;
+  };
+  const r = await salvar(env, { link: 'https://vt.tiktok.com/abc/', descricao: 'fazer depois #pernas' });
+  assert.equal(r.dados.nome, 'Poses de calistenia');
+  assert.equal(pedidos[1], `https://www.tiktok.com/oembed?url=${encodeURIComponent(final)}`);
+  assert.deepEqual(r.dados.atributos, {
+    url: 'https://vt.tiktok.com/abc/', url_final: final,
+    legenda: 'Poses de calistenia #Treino #calistenia', autor: 'Fulano',
+    autor_url: 'https://www.tiktok.com/@fulano', plataforma: 'TikTok',
+    hashtags: 'treino, calistenia', descricao: 'fazer depois', tags: 'pernas', status: 'nao_lido'
+  });
+});
+
+test('página comum: título e resumo vêm das meta tags', async () => {
+  const env = await criarEnv();
+  responder = () => new Response(
+    '<title>Reserva</title><meta property="og:title" content="Caf&#233; &amp; c&#xF3;digo">' +
+    '<meta name="description" content="Um artigo">',
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+  const r = await salvar(env, { link: 'https://a.test/artigo' });
+  assert.equal(r.dados.nome, 'Café & código');
+  assert.equal(r.dados.atributos.legenda, 'Um artigo');
+});
+
+test('falha no site não impede de salvar', async () => {
+  const env = await criarEnv();
+  responder = () => { throw new Error('fora do ar'); };
+  const r = await salvar(env, { link: 'https://vt.tiktok.com/abc/' });
+  assert.equal(r.status, 201);
+  assert.equal(r.dados.nome, 'https://vt.tiktok.com/abc/');
 });

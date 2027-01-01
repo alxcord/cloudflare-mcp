@@ -36,7 +36,7 @@ API REST com autenticação separada por Bearer token estático.
 | `POST` | `/api/nodes` | Cria ou atualiza nó (`{nome, tipo, atributos}`) |
 | `PATCH` | `/api/nodes/:id` | Atualiza campos de um nó pelo ID |
 | `DELETE` | `/api/nodes/:id` | Remove nó e arestas ligadas |
-| `POST` | `/api/links` | Salva um link (`{link, titulo, descricao, tags}`). Usa o `LINKS_TOKEN`, não o `API_TOKEN` |
+| `POST` | `/api/links` | Salva um link (`{link, titulo, descricao, tags}`). Busca título, legenda e autor no site (oEmbed no TikTok e YouTube) e transforma `#palavras` da descrição em tags. Usa o `LINKS_TOKEN`, não o `API_TOKEN` |
 | `POST` | `/api/edges` | Cria aresta (`{origem, tipo_relacao, destino}`) |
 | `DELETE` | `/api/edges/:id` | Remove aresta pelo ID |
 | `GET` | `/api/query` | Traversal de grafo (`?origem=&via_relacao=&destino=&tipo=&limite=`) |
