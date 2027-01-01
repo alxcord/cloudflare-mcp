@@ -1,0 +1,29 @@
+name: memoria - testes
+
+# Roda a verificacao de sintaxe e os testes do mcp-memoria quando algo muda na pasta memoria/.
+on:
+  push:
+    branches: [main]
+    paths: ['memoria/**', '.github/workflows/memoria-testes.yml']
+  pull_request:
+    paths: ['memoria/**', '.github/workflows/memoria-testes.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: memoria
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: memoria
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run check
+      - run: npm test
