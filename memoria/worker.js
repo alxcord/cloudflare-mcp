@@ -442,6 +442,123 @@ function normalizarTags(tags) {
   return [...new Set(limpas)].join(', ');
 }
 
+// ---- Dados da página do link (título, legenda e autor) ----
+
+// Sites com oEmbed: devolvem os dados em JSON, sem precisar ler a página.
+const OEMBED = [
+  { dominio: 'tiktok.com', api: 'https://www.tiktok.com/oembed?url=' },
+  { dominio: 'youtube.com', api: 'https://www.youtube.com/oembed?format=json&url=' },
+  { dominio: 'youtu.be', api: 'https://www.youtube.com/oembed?format=json&url=' }
+];
+const LIMITE_PAGINA = 300000; // caracteres lidos de uma página, no máximo
+
+function doDominio(url, dominio) {
+  const host = new URL(url).hostname;
+  return host === dominio || host.endsWith(`.${dominio}`);
+}
+
+// fetch com prazo, para um site lento não travar o atalho do celular
+function buscar(url) {
+  return fetch(url, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(5000),
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; mcp-memoria/1.0)' }
+  });
+}
+
+// Lê só o começo da página, onde ficam o <title> e as meta tags
+async function lerComeco(res) {
+  if (!res.body) return '';
+  const leitor = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let html = '';
+  while (html.length < LIMITE_PAGINA) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    html += value;
+  }
+  await leitor.cancel();
+  return html;
+}
+
+// Converte entidades como &amp; e &#233; em texto
+function decodificar(texto) {
+  const nomes = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return texto.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (tudo, e) => {
+    if (e[0] !== '#') return nomes[e.toLowerCase()] ?? tudo;
+    const codigo = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+    return codigo <= 0x10ffff ? String.fromCodePoint(codigo) : tudo;
+  });
+}
+
+// Valor do content de uma meta tag (og:title, og:description...)
+function metaTag(html, nome) {
+  const tag = (html.match(/<meta\s[^>]*>/gi) || [])
+    .find(t => new RegExp(`(property|name)=["']${nome}["']`, 'i').test(t));
+  const valor = tag?.match(/content=(?:"([^"]*)"|'([^']*)')/i);
+  return valor ? decodificar(valor[1] ?? valor[2]).trim() : '';
+}
+
+// Devolve { titulo, legenda, autor, autor_url, plataforma, url_final, hashtags }.
+// Só vêm os campos encontrados. Qualquer erro devolve {} e o link é salvo mesmo assim.
+async function buscarMetadados(url) {
+  try {
+    const dados = {};
+    let alvo = url;
+    let pagina = null;
+    const site = OEMBED.find(s => doDominio(url, s.dominio));
+
+    // Link curto do TikTok: segue o redirecionamento até o endereço do vídeo
+    if (site?.dominio === 'tiktok.com') {
+      pagina = await buscar(url);
+      const final = new URL(pagina.url || url);
+      if (final.pathname.includes('/video/') || final.pathname.includes('/photo/')) {
+        alvo = final.origin + final.pathname; // sem parâmetros de rastreio
+        if (alvo !== url) dados.url_final = alvo;
+      }
+    }
+
+    if (site) {
+      const res = await buscar(site.api + encodeURIComponent(alvo));
+      if (res.ok) {
+        const o = await res.json();
+        // No TikTok o "title" é a legenda do vídeo; no YouTube é o título.
+        if (site.dominio === 'tiktok.com') dados.legenda = o.title;
+        else dados.titulo = o.title;
+        dados.autor = o.author_name;
+        dados.autor_url = o.author_url;
+        dados.plataforma = o.provider_name;
+      }
+    } else {
+      pagina = await buscar(url);
+      if (pagina.ok && (pagina.headers.get('Content-Type') || '').includes('text/html')) {
+        const html = await lerComeco(pagina);
+        const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+        dados.titulo = metaTag(html, 'og:title') || decodificar(title || '').replace(/\s+/g, ' ').trim();
+        dados.legenda = metaTag(html, 'og:description') || metaTag(html, 'description');
+        dados.plataforma = metaTag(html, 'og:site_name');
+      }
+    }
+
+    if (dados.legenda) dados.hashtags = normalizarTags(separarHashtags(dados.legenda).tags);
+    return Object.fromEntries(Object.entries(dados).filter(([, v]) => v));
+  } catch {
+    return {};
+  }
+}
+
+// "treino de pernas #calistenia" -> { texto: "treino de pernas", tags: ["calistenia"] }
+function separarHashtags(texto) {
+  const padrao = /(^|\s)#([\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)/gu;
+  const tags = [...texto.matchAll(padrao)].map(m => m[2]);
+  return { texto: texto.replace(padrao, ' ').replace(/[ \t]+/g, ' ').trim(), tags };
+}
+
+// Nome curto a partir do texto do vídeo, sem as hashtags
+function resumirTexto(texto) {
+  const limpo = separarHashtags(texto || '').texto.replace(/\s+/g, ' ').trim();
+  return limpo.length > 100 ? `${limpo.slice(0, 99).trim()}…` : limpo;
+}
+
 async function gravarLink(DB, body) {
   const separado = separarLink(body.link);
   if (!separado) return { status: 400, dados: { error: 'nenhum link encontrado no campo link' } };
@@ -449,11 +566,15 @@ async function gravarLink(DB, body) {
   const { url, resto } = separado;
   const titulo = String(body.titulo || '').trim();
 
+  // Hashtags digitadas na descrição viram tags
+  const digitado = separarHashtags(String(body.descricao || ''));
+  const tags = normalizarTags([...normalizarTags(body.tags).split(', '), ...digitado.tags]);
+
   // Só entram os campos preenchidos, para não apagar o que já existe.
-  const atributos = { url };
-  const descricao = String(body.descricao || '').trim();
-  const tags = normalizarTags(body.tags);
-  if (descricao) atributos.descricao = descricao;
+  // "descricao" é o texto do usuário; "legenda" é o que veio do site.
+  const { titulo: tituloPagina, ...meta } = await buscarMetadados(url);
+  const atributos = { url, ...meta };
+  if (digitado.texto) atributos.descricao = digitado.texto;
   if (tags) atributos.tags = tags;
 
   // Mesmo link de novo: completa o registro que já existe.
@@ -466,7 +587,7 @@ async function gravarLink(DB, body) {
   }
 
   // Link novo com título já usado por outro link: a URL no nome evita sobrescrever o antigo.
-  let nome = titulo || resto || url;
+  let nome = titulo || resumirTexto(tituloPagina || meta.legenda) || resto || url;
   const repetido = await DB.prepare(
     "SELECT id FROM nodes WHERE tipo = 'link' AND nome = ?"
   ).bind(nome).first();
