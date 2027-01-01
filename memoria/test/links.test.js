@@ -120,7 +120,7 @@ test('TikTok: segue o link curto e guarda legenda, autor e hashtags', async () =
   assert.deepEqual(r.dados.atributos, {
     url: 'https://vt.tiktok.com/abc/', url_final: final,
     legenda: 'Poses de calistenia #Treino #calistenia', autor: 'Fulano',
-    autor_url: 'https://www.tiktok.com/@fulano', plataforma: 'TikTok',
+    autor_url: 'https://www.tiktok.com/@fulano', origem: 'tiktok', midia: 'video', perfil: '@fulano', marcador: 'completo',
     hashtags: 'treino, calistenia', descricao: 'fazer depois', tags: 'pernas', status: 'nao_lido'
   });
 });
@@ -143,4 +143,40 @@ test('falha no site não impede de salvar', async () => {
   const r = await salvar(env, { link: 'https://vt.tiktok.com/abc/' });
   assert.equal(r.status, 201);
   assert.equal(r.dados.nome, 'https://vt.tiktok.com/abc/');
+});
+
+// Simula o TikTok atual: o oEmbed responde sem legenda nem autor
+function tiktokSemLegenda(embed) {
+  return (url) => {
+    if (url.includes('/oembed')) return Response.json({ provider_name: 'TikTok' });
+    if (url.includes('/embed/v2/')) return new Response(embed);
+    return new Response('');
+  };
+}
+const VIDEO = 'https://www.tiktok.com/@fulano/video/123';
+
+test('TikTok: busca a legenda na página de incorporação', async () => {
+  const env = await criarEnv();
+  const estado = { source: { data: { '/embed/v2/123': { videoData: {
+    itemInfos: { id: '123', text: 'Treino de barra #calistenia' },
+    authorInfos: { uniqueId: 'fulano', nickName: 'Fulano' }
+  } } } } };
+  responder = tiktokSemLegenda(
+    `<script id="__FRONTITY_CONNECT_STATE__" type="application/json">${JSON.stringify(estado)}</script>`
+  );
+  const r = await salvar(env, { link: VIDEO });
+  assert.equal(r.dados.nome, 'Treino de barra');
+  assert.equal(r.dados.atributos.autor, 'Fulano');
+  assert.equal(r.dados.atributos.marcador, 'completo');
+});
+
+test('TikTok sem legenda: grava sugestão e marca como incompleto', async () => {
+  const env = await criarEnv();
+  responder = tiktokSemLegenda('<html></html>');
+  const r = await salvar(env, { link: VIDEO, descricao: 'treino #calistenia' });
+  assert.equal(r.dados.nome, 'Vídeo de @fulano');
+  assert.equal(r.dados.atributos.origem, 'tiktok');
+  assert.equal(r.dados.atributos.midia, 'video');
+  assert.equal(r.dados.atributos.marcador, 'incompleto');
+  assert.equal(r.dados.atributos.descricao_sugerida, 'Vídeo do TikTok de @fulano: treino (calistenia)');
 });

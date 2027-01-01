@@ -498,6 +498,41 @@ function metaTag(html, nome) {
   return valor ? decodificar(valor[1] ?? valor[2]).trim() : '';
 }
 
+// Procura, em qualquer nível do JSON, o objeto do vídeo com este número
+function acharVideo(no, id) {
+  if (!no || typeof no !== 'object') return null;
+  if (no.itemInfos?.id === id) {
+    return { legenda: no.itemInfos.text, perfil: no.authorInfos?.uniqueId, autor: no.authorInfos?.nickName };
+  }
+  if (no.id === id && typeof no.desc === 'string') return { legenda: no.desc, perfil: no.authorUniqueId };
+  for (const filho of Object.values(no)) {
+    const achado = acharVideo(filho, id);
+    if (achado) return achado;
+  }
+  return null;
+}
+
+// Plano B: a página de incorporação traz a legenda num bloco JSON.
+// Não é uma API oficial, então pode parar de funcionar se o TikTok mudar o site.
+async function lerEmbedTikTok(id) {
+  try {
+    const res = await buscar(`https://www.tiktok.com/embed/v2/${id}`);
+    if (!res.ok) return {};
+    const html = await lerComeco(res);
+    const json = html.match(/<script[^>]*id="__FRONTITY_CONNECT_STATE__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+    return (json && acharVideo(JSON.parse(json), id)) || {};
+  } catch {
+    return {};
+  }
+}
+
+// Perfil, tipo de mídia e origem saem do próprio endereço do vídeo, sem consultar ninguém
+function dadosDoEndereco(url) {
+  const { pathname } = new URL(url);
+  const [, perfil, tipo, id] = pathname.match(/\/(@[^/]+)\/(video|photo)\/(\d+)/) || [];
+  return { perfil, id, midia: tipo && (tipo === 'photo' ? 'foto' : 'video') };
+}
+
 // Devolve { titulo, legenda, autor, autor_url, plataforma, url_final, hashtags }.
 // Só vêm os campos encontrados. Qualquer erro devolve {} e o link é salvo mesmo assim.
 async function buscarMetadados(url) {
@@ -526,7 +561,19 @@ async function buscarMetadados(url) {
         else dados.titulo = o.title;
         dados.autor = o.author_name;
         dados.autor_url = o.author_url;
-        dados.plataforma = o.provider_name;
+        if (site.dominio !== 'tiktok.com') dados.plataforma = o.provider_name;
+      }
+      if (site.dominio === 'tiktok.com') {
+        const { perfil, id, midia } = dadosDoEndereco(alvo);
+        dados.origem = 'tiktok';
+        dados.midia = midia;
+        dados.perfil = perfil;
+        if (!dados.legenda && id) {
+          const extra = await lerEmbedTikTok(id);
+          dados.legenda = extra.legenda;
+          dados.autor ||= extra.autor;
+          dados.perfil ||= extra.perfil && `@${extra.perfil}`;
+        }
       }
     } else {
       pagina = await buscar(url);
@@ -579,15 +626,31 @@ async function gravarLink(DB, body) {
 
   // Mesmo link de novo: completa o registro que já existe.
   const existente = await DB.prepare(
-    "SELECT nome FROM nodes WHERE tipo = 'link' AND json_extract(atributos, '$.url') = ?"
+    "SELECT nome, atributos FROM nodes WHERE tipo = 'link' AND json_extract(atributos, '$.url') = ?"
   ).bind(url).first();
+
+  // Marca se a legenda do TikTok foi obtida. Sem ela, grava uma descrição sugerida.
+  if (meta.origem === 'tiktok') {
+    const jaTinha = existente && JSON.parse(existente.atributos || '{}').legenda;
+    atributos.marcador = meta.legenda || jaTinha ? 'completo' : 'incompleto';
+    if (atributos.marcador === 'incompleto') {
+      atributos.descricao_sugerida = [
+        `${meta.midia === 'foto' ? 'Fotos' : 'Vídeo'} do TikTok`,
+        meta.perfil && ` de ${meta.perfil}`,
+        digitado.texto && `: ${digitado.texto}`,
+        tags && ` (${tags})`
+      ].filter(Boolean).join('');
+    }
+  }
+
   if (existente) {
     const dados = await toolGravarEntidade(DB, { nome: existente.nome, tipo: 'link', atributos });
     return { status: 200, dados };
   }
 
   // Link novo com título já usado por outro link: a URL no nome evita sobrescrever o antigo.
-  let nome = titulo || resumirTexto(tituloPagina || meta.legenda) || resto || url;
+  const padrao = meta.perfil && `${meta.midia === 'foto' ? 'Fotos' : 'Vídeo'} de ${meta.perfil}`;
+  let nome = titulo || resumirTexto(tituloPagina || meta.legenda) || padrao || resto || url;
   const repetido = await DB.prepare(
     "SELECT id FROM nodes WHERE tipo = 'link' AND nome = ?"
   ).bind(nome).first();
