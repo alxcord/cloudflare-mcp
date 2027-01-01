@@ -629,18 +629,10 @@ async function gravarLink(DB, body) {
     "SELECT nome, atributos FROM nodes WHERE tipo = 'link' AND json_extract(atributos, '$.url') = ?"
   ).bind(url).first();
 
-  // Marca se a legenda do TikTok foi obtida. Sem ela, grava uma descrição sugerida.
+  // Marca se a legenda do TikTok foi obtida
   if (meta.origem === 'tiktok') {
     const jaTinha = existente && JSON.parse(existente.atributos || '{}').legenda;
     atributos.marcador = meta.legenda || jaTinha ? 'completo' : 'incompleto';
-    if (atributos.marcador === 'incompleto') {
-      atributos.descricao_sugerida = [
-        `${meta.midia === 'foto' ? 'Fotos' : 'Vídeo'} do TikTok`,
-        meta.perfil && ` de ${meta.perfil}`,
-        digitado.texto && `: ${digitado.texto}`,
-        tags && ` (${tags})`
-      ].filter(Boolean).join('');
-    }
   }
 
   if (existente) {
@@ -657,7 +649,7 @@ async function gravarLink(DB, body) {
   if (repetido) nome = `${nome} (${url})`;
 
   const dados = await toolGravarEntidade(DB, {
-    nome, tipo: 'link', atributos: { ...atributos, status: 'nao_lido' }
+    nome, tipo: 'link', atributos: { descricao: '', ...atributos, status: 'nao_lido' }
   });
   return { status: 201, dados };
 }
